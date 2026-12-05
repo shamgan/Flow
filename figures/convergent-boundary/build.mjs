@@ -262,9 +262,27 @@ const svg = k.figureSvg({
   height: HEIGHT,
   label:
     "מודל גוש של גבול לוחות מתכנס על מעמד. בחזית הגוש חתך בקנה מידה אמיתי: לוח אוקייני נוצר ברכס המרכז-אוקייני, נע אל התעלה ושוקע מתחת ללוח היבשתי. בעומק כ-100 קילומטר המים שמשתחררים מהלוח השוקע ממיסים את טריז המעטפת, והמאגמה עולה לקשת של הרי געש. נקודות מהבהבות מסמנות רעידות אדמה לאורך הלוח השוקע. כפתור על המעמד קובע את קצב ההתכנסות.",
-  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g>`],
+  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/><g data-part="tracer" opacity="0"><circle class="pb-tracer-halo" r="5"/><circle class="pb-tracer" r="2.6"/></g>`],
 });
 
+const STAGES = [
+  { title: "1. רכס מרכז-אוקייני", text: "מאגמה מהמעטפת עולה ברכס, מתקררת ויוצרת קרום אוקייני חדש. הנקודה הלבנה היא פיסת קרום שנולדה עכשיו, ונעקוב אחריה לאורך כל הדרך." },
+  { title: "2. התפשטות קרקעית הים", text: "הלוח מתרחק מהרכס, מתקרר ומתעבה. הרצועות הכהות והבהירות שומרות את היפוכי השדה המגנטי של כדור הארץ, ונעות יחד עם הסלע." },
+  { title: "3. התעלה", text: "הלוח האוקייני צפוף יותר מהלוח היבשתי, ולכן הוא שוקע מתחתיו לתוך התעלה. משקעים שהיו על הקרום נגרדים ונערמים לפריזמת סחיפה." },
+  { title: "4. הלוח השוקע ורעידות האדמה", text: "הלוח נתקע ומחליק לסירוגין מול הלוח שמעליו, והמאמצים בתוכו משתחררים ברעידות אדמה. המוקדים יוצרים אזור משופע לאורך הלוח: אזור ואדאטי–בניוף." },
+  { title: "5. מים משתחררים, המעטפת נמסה", text: "בעומק של כ-100 ק״מ החום והלחץ סוחטים מים מהמינרלים שבקרום. המים עולים לטריז המעטפת שמעל ומורידים את טמפרטורת ההתכה שלו, וחלק מהסלע נמס." },
+  { title: "6. המאגמה עולה", text: "המאגמה קלה מהסלע שסביבה, ולכן היא מפלסת דרך למעלה דרך הקרום היבשתי ונאספת בתא מאגמה מתחת לפני השטח." },
+  { title: "7. התפרצות וקשת הרי געש", text: "המאגמה פורצת אל פני השטח. התפרצויות חוזרות לאורך מיליוני שנים בונות שרשרת הרי געש במרחק של כ-140 ק״מ מהתעלה. ואז המסע מתחיל מחדש." },
+];
+const STAGE_FOCUS = [
+  [M.RIDGE_X, M.surfaceZ(M.RIDGE_X)],
+  null,
+  [M.TRENCH_X + 4, M.surfaceZ(M.TRENCH_X) - 2],
+  null,
+  [M.MELT[0] - 1, M.MELT[1] + 4],
+  [M.MELT[0], -12],
+  null,
+];
 const PAGE_EXTRA_CSS = `
 .pb{stroke:none}
 .iso{--pb-ast:#0e0e0e;--pb-olith:#2b2b2b;--pb-ocrust:#5c5c5c;--pb-clith:#1d1d1d;--pb-ccrust:#343434;--pb-acc:#3d372c;--pb-sea:rgba(107,155,255,.10);--pb-water:rgba(107,155,255,.07);--pb-melt:rgba(255,107,107,.30);--pb-chamber:rgba(255,107,107,.45)}
@@ -280,6 +298,18 @@ const PAGE_EXTRA_CSS = `
 .iso[data-theme="light"]{--pb-band:rgba(0,0,0,.07);--pb-cband:rgba(0,0,0,.22);--pb-ash:#9a9a9a}
 .pb-band{fill:var(--pb-band);stroke:none}.pb-cband{fill:var(--pb-cband);stroke:none}
 .pb-rings circle{fill:none;stroke:var(--anatomy-lit);stroke-width:.7}
+.pb-focus{fill:none;stroke:var(--anatomy-lit);stroke-width:.8;stroke-dasharray:2 3;opacity:.85}
+.pb-tracer{fill:var(--anatomy-lit);stroke:var(--anatomy-card);stroke-width:1.2}
+.pb-tracer-halo{fill:none;stroke:var(--anatomy-lit);stroke-width:.6}
+.pb-water circle{fill:var(--anatomy-blue)}
+.pb-blob{fill:var(--anatomy-red);filter:drop-shadow(0 0 3px var(--anatomy-red))}
+.pb-story{direction:rtl;margin:0 0 18px;min-height:96px}
+.pb-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.pb-steps button{min-width:34px;min-height:34px;border-radius:50%;border:1px solid var(--anatomy-mid);background:transparent;color:var(--anatomy-muted);font:inherit;font-size:13px;cursor:pointer;padding:0}
+.pb-steps button[aria-current="step"]{background:var(--anatomy-strong);color:var(--anatomy-card);border-color:var(--anatomy-strong)}
+.pb-steps button[data-done]{color:var(--anatomy-text);border-color:var(--anatomy-text)}
+.pb-story h3{margin:0 0 4px;font-size:17px;font-weight:600;color:var(--anatomy-strong)}
+.pb-story p{margin:0;font-size:14.5px;line-height:1.6;color:var(--anatomy-text);max-width:60ch}
 .pb-plume circle{fill:var(--pb-ash)}.pb-plume circle[data-hot]{fill:var(--anatomy-red)}
 .pb-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:18px;direction:rtl;font-size:13px;color:var(--anatomy-text)}
 .pb-controls button{min-width:44px;min-height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--anatomy-mid);background:transparent;color:var(--anatomy-strong);font:inherit;cursor:pointer}
@@ -307,6 +337,9 @@ const SURFACE = ${JSON.stringify(M.SURFACE)};
 const LINE = ${JSON.stringify(M.PLATE.line.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const DYKE = ${JSON.stringify(DYKE.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const CRATER = ${JSON.stringify(at([M.ARC_X, VOLCANOES[VOLCANOES.length - 1].y, M.surfaceZ(M.ARC_X) + VOLCANOES[VOLCANOES.length - 1].h]))};
+const STAGES = ${JSON.stringify(STAGES)};
+const STAGE_FOCUS = ${JSON.stringify(STAGE_FOCUS.map((f) => (f ? at([f[0], Y1, f[1]]) : null)))};
+const MELT_Z = ${M.MELT[1].toFixed(3)};
 const SURF_LEN = ${M.PLATE.surfaceLength.toFixed(3)};
 const STRIPE = 6;
 const stage = document.querySelector(".iso-stage");
@@ -337,11 +370,49 @@ const puffs = puffDots.map(() => ({ life: 0, x: 0, y: 0, r: 1, vx: 0 }));
 let erupted = 0, elapsed = 0, playing = true;
 const clockEl = document.querySelector("[data-clock]"), rangeEl = document.querySelector("[data-rate]"), rateOut = document.querySelector("[data-rate-out]"), playEl = document.querySelector("[data-play]");
 const erupt = () => { erupted++; for (let k = 0; k < 4; k++) { const f = puffs.find((q) => q.life <= 0); if (!f) break; f.life = 1 + k * 0.15; f.x = CRATER[0] + (rnd() - 0.5) * 1.5; f.y = CRATER[1] - 1; f.r = 0.8; f.vx = (rnd() - 0.3) * 3; } };
+const focusEl = $("focus"), tracerG = $("tracer"), blobEl = $("blob"), waterG = $("water");
+const waterDots = pool(waterG, 14, 1.2);
+const drops = waterDots.map(() => ({ life: 0, x: 0, z: 0 }));
+const storyTitle = document.querySelector("[data-stage-title]"), storyText = document.querySelector("[data-stage-text]");
+const stepBtns = [...document.querySelectorAll("[data-step]")];
+let MELT_M = 0; for (let m = SURF_LEN; m < TOTAL; m += 0.25) { if (alongLine(m).p[1] <= MELT_Z) { MELT_M = m; break; } }
+let phase = "plate", tm = 0, phaseT = 0, stageNow = -1, bigM = 0, tAge = 0;
+const focus = { x: 0, y: 0, r: 10, on: 0 };
+const tracerXY = () => { if (tm < SURF_LEN) { const x = C.RIDGE_X + tm * (C.TRENCH_X - C.RIDGE_X) / SURF_LEN; return iso([x, C.Y1, surfaceZ(x)], P); } const { p } = alongLine(tm); return face(p[0], p[1]); };
+const stageOf = () => {
+  if (phase === "water") return 4;
+  if (phase === "magma") return 5;
+  if (phase === "erupt") return 6;
+  if (tm < 6) return 0;
+  if (tm < SURF_LEN - 10) return 1;
+  if (tm < SURF_LEN + 8) return 2;
+  if (tm < MELT_M - 3) return 3;
+  return 4;
+};
+const setStage = (i) => {
+  if (i === stageNow) return;
+  stageNow = i;
+  storyTitle.textContent = STAGES[i].title;
+  storyText.textContent = STAGES[i].text;
+  stepBtns.forEach((b, k) => { if (k === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); if (k < i) b.setAttribute("data-done", ""); else b.removeAttribute("data-done"); });
+};
+const goTo = (i) => {
+  phaseT = 0;
+  if (i <= 3) { phase = "plate"; tm = [0, 7, SURF_LEN - 9, SURF_LEN + 9][i]; }
+  else if (i === 4) { phase = "plate"; tm = MELT_M - 2.5; }
+  else if (i === 5) { phase = "magma"; tm = MELT_M; bigM = 0; }
+  else { phase = "erupt"; tm = MELT_M; bigEruption(); }
+  tAge = tm * C.KM_PER_UNIT / (rate * 10);
+  setStage(stageOf());
+  draw();
+  run();
+};
+const bigEruption = () => { erupted++; let k = 0; for (const f of puffs) { if (k > 12) break; f.life = 1 + k * 0.12; f.x = CRATER[0] + (rnd() - 0.5) * 2; f.y = CRATER[1] - 1; f.r = 0.9 + rnd() * 0.6; f.vx = (rnd() - 0.4) * 4; k++; } };
 const bandTop = (x0, x1) => { const xs = [x0]; for (let x = Math.ceil(x0 * 2) / 2; x < x1; x += 0.5) if (x > x0) xs.push(x); xs.push(x1); return "M" + xs.map((x) => fmt(iso([x, C.Y0, surfaceZ(x)], P))).join("L") + "L" + xs.reverse().map((x) => fmt(iso([x, C.Y1, surfaceZ(x)], P))).join("L") + "Z"; };
 const bandSlab = (m0, m1) => { const ms = [m0]; for (let m = Math.ceil(m0 * 2) / 2; m < m1; m += 0.5) if (m > m0) ms.push(m); ms.push(m1); const top = ms.map((m) => alongLine(m)); return "M" + top.map(({ p }) => fmt(face(p[0], p[1]))).join("L") + "L" + top.reverse().map(({ p, n }) => fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U))).join("L") + "Z"; };
 const blobs = magmaDots.map((_, i) => ({ m: (i / magmaDots.length) * DYKE_LEN }));
 
-let rate = C.RATE_START, target = rate, shift = 0, quakeClock = 0, tour = 0, touring = true, visible = false, frame = 0, last = 0, idle = 0;
+let rate = C.RATE_START, target = rate, shift = 0, quakeClock = 0, tour = 0, touring = false, visible = false, frame = 0, last = 0, idle = 0;
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 function draw() {
@@ -386,14 +457,25 @@ function draw() {
   cbandsP.setAttribute("d", cb);
   quakes.forEach((q, i) => { const d = ringDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", (1.5 + (1 - q.life) * 9).toFixed(2)); d.setAttribute("opacity", (q.life * 0.8).toFixed(2)); } else d.setAttribute("opacity", "0"); });
   puffs.forEach((q, i) => { const d = puffDots[i]; if (q.life > 0 && q.life <= 1) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", q.r.toFixed(2)); d.setAttribute("opacity", Math.min(0.85, q.life).toFixed(2)); if (q.life > 0.75) d.setAttribute("data-hot", ""); else d.removeAttribute("data-hot"); } else d.setAttribute("opacity", "0"); });
-  if (clockEl) { const t = elapsed.toFixed(1), km = Math.round(shift * C.KM_PER_UNIT); const ct = "זמן שחלף: " + t + " מיליון שנה · הלוח נע " + km.toLocaleString("he-IL") + " ק״מ · התפרצויות: " + erupted; if (clockEl.textContent !== ct) clockEl.textContent = ct; }
+  if (clockEl) { const t = elapsed.toFixed(1), km = Math.round(shift * C.KM_PER_UNIT); const ct = "גיל פיסת הקרום: " + tAge.toFixed(1) + " מיליון שנה · עומק: " + Math.max(0, Math.round(-(tm < SURF_LEN ? 0 : alongLine(tm).p[1]) * C.KM_PER_UNIT)) + " ק״מ · התפרצויות: " + erupted; if (clockEl.textContent !== ct) clockEl.textContent = ct; }
   if (rateOut) { const ro = (Math.round(rate * 2) / 2).toLocaleString("he-IL") + " ס״מ/שנה"; if (rateOut.textContent !== ro) rateOut.textContent = ro; }
   if (rangeEl && document.activeElement !== rangeEl) rangeEl.value = String(Math.round(rate * 2) / 2);
   const a = C.RATE_FROM + ((rate - C.RATE_MIN) / (C.RATE_MAX - C.RATE_MIN)) * C.RATE_SPAN;
   pointer.setAttribute("d", lineOnTop([C.DIAL[0], C.DIAL[1]], [C.DIAL[0] + Math.sin(a) * (C.KNOB_R - 0.5), C.DIAL[1] - Math.cos(a) * (C.KNOB_R - 0.5)], C.KNOB_TOP, P));
   quakes.forEach((q, i) => { const d = quakeDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 1.6).toFixed(2)); d.setAttribute("r", (1 + (1 - q.life) * 2.4).toFixed(2)); } else d.setAttribute("opacity", "0"); });
-  blobs.forEach((b, i) => { const p = face(...alongDyke(b.m)); const d = magmaDots[i]; d.setAttribute("cx", p[0].toFixed(1)); d.setAttribute("cy", p[1].toFixed(1)); const f = b.m / DYKE_LEN; d.setAttribute("opacity", (Math.min(1, f * 6, (1 - f) * 6) * 0.9).toFixed(2)); });
-  melt.setAttribute("opacity", (0.45 + 0.55 * (rate - C.RATE_MIN) / (C.RATE_MAX - C.RATE_MIN)).toFixed(2));
+  const magmaOn = phase === "magma" ? 1 : 0;
+  blobs.forEach((b, i) => { const p = face(...alongDyke(b.m)); const d = magmaDots[i]; d.setAttribute("cx", p[0].toFixed(1)); d.setAttribute("cy", p[1].toFixed(1)); const f = b.m / DYKE_LEN; d.setAttribute("opacity", (Math.min(1, f * 6, (1 - f) * 6) * 0.7 * magmaOn).toFixed(2)); });
+  melt.setAttribute("opacity", (phase === "plate" && stageNow < 4 ? 0.18 : phase === "plate" ? 0.6 : 1).toFixed(2));
+  // the tracked piece of crust
+  const showTracer = phase === "plate" || phase === "water";
+  tracerG.setAttribute("opacity", showTracer ? "1" : "0");
+  if (showTracer) { const [tx, ty] = tracerXY(); tracerG.setAttribute("transform", "translate(" + tx.toFixed(1) + " " + ty.toFixed(1) + ")"); tracerG.firstElementChild.setAttribute("r", (4.6 + 1.6 * Math.sin(performance.now() / 260)).toFixed(2)); }
+  // focus ring follows the stage's subject
+  focusEl.setAttribute("cx", focus.x.toFixed(1)); focusEl.setAttribute("cy", focus.y.toFixed(1)); focusEl.setAttribute("r", (focus.r * focus.on).toFixed(1));
+  // water released from the slab
+  drops.forEach((q, i) => { const d = waterDots[i]; if (q.life > 0) { const s = face(q.x, q.z); d.setAttribute("cx", s[0].toFixed(1)); d.setAttribute("cy", s[1].toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 2).toFixed(2)); } else d.setAttribute("opacity", "0"); });
+  // the big magma body rising
+  if (phase === "magma") { const bp = face(...alongDyke(bigM)); blobEl.setAttribute("cx", bp[0].toFixed(1)); blobEl.setAttribute("cy", bp[1].toFixed(1)); blobEl.setAttribute("r", (4.2 - 1.4 * bigM / DYKE_LEN + 0.5 * Math.sin(performance.now() / 120)).toFixed(2)); } else blobEl.setAttribute("r", "0");
   const r = Math.round(rate * 2) / 2;
   const text = "קצב " + r.toLocaleString("he-IL") + " ס״מ לשנה · " + Math.round(r * 10) + " ק״מ במיליון שנה · לעומק 100 ק״מ ב-" + (C.SLAB_TO_MELT_KM / (r * 10)).toFixed(1) + " מיליון שנה";
   if (readout.textContent !== text) readout.textContent = text;
@@ -403,34 +485,49 @@ function draw() {
 function tick(now) {
   const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60;
   last = now;
-  if (touring) { tour += dt; target = 6 + 3 * Math.sin(tour * 0.35); }
   rate += (target - rate) * (1 - Math.exp(-dt / 0.35));
   if (!playing) { draw(); frame = visible ? requestAnimationFrame(tick) : 0; return; }
   elapsed += dt * C.MYR_PER_SECOND;
   const speed = (rate * 10 * C.MYR_PER_SECOND) / C.KM_PER_UNIT; // units per second
   shift += speed * dt;
-  // earthquakes: more often when plates converge faster, mostly shallow
-  quakeClock += dt * rate * 0.55;
+  // the journey of one piece of crust
+  phaseT += dt;
+  if (phase === "plate") { tm += speed * dt; tAge += dt * C.MYR_PER_SECOND; if (tm >= MELT_M) { tm = MELT_M; phase = "water"; phaseT = 0; } }
+  else if (phase === "water") { tm += speed * dt * 0.15; if (phaseT > 3.2) { phase = "magma"; phaseT = 0; bigM = 0; } }
+  else if (phase === "magma") { bigM += dt * 5.5; if (bigM >= DYKE_LEN) { phase = "erupt"; phaseT = 0; bigEruption(); } }
+  else if (phase === "erupt") { if (phaseT > 1.6 && phaseT - dt <= 1.6) bigEruption(); if (phaseT > 4.5) { phase = "plate"; tm = 0; tAge = 0; phaseT = 0; } }
+  setStage(stageOf());
+  // focus ring target
+  const ft = STAGE_FOCUS[stageNow] || (stageNow === 6 ? CRATER : tracerXY());
+  const fr = [9, 7, 14, 8, 12, 14, 9][stageNow];
+  const ease = 1 - Math.exp(-dt / 0.25);
+  focus.x += (ft[0] - focus.x) * ease; focus.y += (ft[1] - focus.y) * ease; focus.r += (fr - focus.r) * ease; focus.on += (1 - focus.on) * ease;
+  // earthquakes: a quiet background everywhere on the slab, strong around the tracked piece while it sinks
+  quakeClock += dt * rate * (stageNow === 3 ? 0.5 : 0.08);
   while (quakeClock > 1) {
     quakeClock -= 1;
     const free = quakes.find((q) => q.life <= 0);
     if (free) {
-      const depthShare = Math.pow(rnd(), 1.8);
-      const m = SURF_LEN + 1 + depthShare * (TOTAL - SURF_LEN - 6);
+      const m = stageNow === 3 ? tm - 5 + rnd() * 6 : SURF_LEN + 1 + Math.pow(rnd(), 1.8) * (TOTAL - SURF_LEN - 6);
       const { p, n } = alongLine(m);
-      if (p[1] > C.ZB + 1) { const off = -1 + rnd() * 3.2; const s = face(p[0] + n[0] * off, p[1] + n[1] * off); free.x = s[0]; free.y = s[1]; free.life = 1; }
+      if (m > SURF_LEN && p[1] > C.ZB + 1) { const off = -1 + rnd() * 3.2; const s = face(p[0] + n[0] * off, p[1] + n[1] * off); free.x = s[0]; free.y = s[1]; free.life = 1; }
     }
   }
   quakes.forEach((q) => { q.life -= dt / 0.9; });
-  blobs.forEach((b) => { b.m += dt * (1.2 + rate * 0.35); if (b.m > DYKE_LEN) { b.m -= DYKE_LEN; erupt(); } });
-  puffs.forEach((q) => { if (q.life > 0) { q.life -= dt / 2.4; if (q.life <= 1) { q.y -= dt * 9; q.x += q.vx * dt; q.r += dt * 2.2; } } });
+  // water rising from the slab into the mantle wedge
+  if (phase === "water" && rnd() < dt * 8) { const f = drops.find((q) => q.life <= 0); if (f) { const { p } = alongLine(tm - rnd() * 4); f.x = p[0] + 0.5; f.z = p[1] + 0.5; f.life = 1; } }
+  drops.forEach((q) => { if (q.life > 0) { q.life -= dt / 1.4; q.z += dt * 3.2; q.x -= dt * 0.8; } });
+  blobs.forEach((b) => { b.m += dt * 5.5; if (b.m > DYKE_LEN) b.m -= DYKE_LEN; });
+  puffs.forEach((q) => { if (q.life > 0) { q.life -= dt / 2.4; if (q.life <= 1) { q.y -= dt * 9; q.x += q.vx * dt; q.r += dt * 3.4; } } });
   draw();
   frame = visible ? requestAnimationFrame(tick) : 0;
 }
 const run = () => { if (!frame && visible && !still.matches) { last = 0; frame = requestAnimationFrame(tick); } };
-const steer = (next) => { touring = false; target = clamp(next, C.RATE_MIN, C.RATE_MAX); clearTimeout(idle); idle = setTimeout(() => { touring = true; }, 5000); if (still.matches) { rate = target; draw(); } run(); };
+const steer = (next) => { touring = false; target = clamp(next, C.RATE_MIN, C.RATE_MAX); clearTimeout(idle);  if (still.matches) { rate = target; draw(); } run(); };
 new IntersectionObserver((entries) => { visible = entries[entries.length - 1].isIntersecting; if (visible) run(); }, { rootMargin: "120px 0px" }).observe(stage);
-stage.addEventListener("pointermove", (event) => { if (event.pointerType !== "mouse") return; const box = svg.getBoundingClientRect(); const share = clamp((event.clientX - box.left) / box.width, 0, 1); steer(C.RATE_MIN + share * (C.RATE_MAX - C.RATE_MIN)); });
+stepBtns.forEach((b, i) => b.addEventListener("click", () => goTo(i)));
+document.querySelector("[data-prev]")?.addEventListener("click", () => goTo(Math.max(0, stageNow - 1)));
+document.querySelector("[data-next]")?.addEventListener("click", () => goTo((stageNow + 1) % STAGES.length));
 stage.addEventListener("keydown", (event) => {
   const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
   if (event.key === "Home") steer(C.RATE_MIN); else if (event.key === "End") steer(C.RATE_MAX); else if (step) steer(Math.round(target) + step); else return;
@@ -439,14 +536,14 @@ stage.addEventListener("keydown", (event) => {
 rangeEl?.addEventListener("input", () => steer(Number(rangeEl.value)));
 playEl?.addEventListener("click", () => { playing = !playing; playEl.textContent = playing ? "השהיה" : "הפעלה"; playEl.setAttribute("aria-pressed", String(!playing)); run(); });
 // a still, meaningful first frame: a few stripes, quakes and magma already in place
-shift = 2.5; quakes.slice(0, 6).forEach(() => { quakeClock = 1.01; tick.call(null, 0); }); elapsed = 0; shift = 2.5;
+shift = 2.5; elapsed = 0; setStage(0); { const t0 = tracerXY(); focus.x = t0[0]; focus.y = t0[1]; }
 last = 0; draw();
 `;
 
 const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
   fig: "איור 1",
   title: "גבול לוחות מתכנס: אוקייני מתחת ליבשתי",
-  hint: "העכבר או המחוון משנים את הקצב",
+  hint: "עקבו אחרי הנקודה הלבנה",
   readout: "",
   keys: [
     { mark: "lit", label: "הקרום האוקייני והסימנים עליו: נוצרים ברכס, נעים אל התעלה ושוקעים" },
@@ -457,7 +554,7 @@ const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
   ],
   caption:
     `לוח אוקייני כבד וקר שוקע בתעלה מתחת ללוח יבשתי קל ממנו (הפחתה). בעומק של כ-${M.MELT_DEPTH_KM} ק״מ משתחררים מים מהלוח השוקע ומורידים את טמפרטורת ההתכה של המעטפת שמעליו. המאגמה שנוצרת עולה ומזינה שרשרת הרי געש כ-${M.ARC_GAP_KM} ק״מ מהתעלה. בשולי התעלה נגרדים משקעים ונערמים לפריזמת סחיפה, ולאורך הלוח השוקע מתרחשות רעידות אדמה, עד עומק של כ-700 ק״מ. לוחות מתכנסים בקצב של 2 עד 10 ס״מ בשנה. החתך בקנה מידה אמיתי (משנת 1 = 4 ק״מ), התבליט מעל פני השטח מוגזם פי ${M.RELIEF}, ושנייה אחת באנימציה היא 400,000 שנה.`,
-  body: `<div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div><div class="pb-controls"><button type="button" data-play aria-pressed="false">השהיה</button><label>קצב התכנסות <input type="range" data-rate min="${M.RATE_MIN}" max="${M.RATE_MAX}" step="0.5" value="${M.RATE_START}" aria-label="קצב התכנסות בסנטימטרים לשנה"><output data-rate-out>${M.RATE_START} ס״מ/שנה</output></label><span class="pb-clock" data-clock aria-live="off"></span></div>`,
+  body: `<div class="pb-story" aria-live="polite"><div class="pb-steps" role="group" aria-label="שלבי התהליך">${STAGES.map((_, i) => `<button type="button" data-step="${i}" aria-label="${STAGES[i].title}">${i + 1}</button>`).join("")}</div><h3 data-stage-title>${STAGES[0].title}</h3><p data-stage-text>${STAGES[0].text}</p></div><div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div><div class="pb-controls"><button type="button" data-prev aria-label="השלב הקודם">→ הקודם</button><button type="button" data-play aria-pressed="false">השהיה</button><button type="button" data-next aria-label="השלב הבא">הבא ←</button><label>קצב התכנסות <input type="range" data-rate min="${M.RATE_MIN}" max="${M.RATE_MAX}" step="0.5" value="${M.RATE_START}" aria-label="קצב התכנסות בסנטימטרים לשנה"><output data-rate-out>${M.RATE_START} ס״מ/שנה</output></label><span class="pb-clock" data-clock aria-live="off"></span></div>`,
 });
 
 const out = theme === "light" ? "index-light.html" : "index.html";
