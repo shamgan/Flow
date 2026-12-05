@@ -104,7 +104,7 @@ const SURF_FINE = [...new Map([...SURF, ...M.SURFACE].sort((a, b) => a[0] - b[0]
 
 function topSurface() {
   // strips across the block, one per profile segment, shaded by how they face the light
-  const out = [];
+  const out = [`<g data-part="top">`];
   for (let i = 1; i < M.SURFACE.length; i++) {
     const [xa, za] = M.SURFACE[i - 1];
     const [xb, zb] = M.SURFACE[i];
@@ -113,11 +113,13 @@ function topSurface() {
     const cls = Math.abs(slope) < 0.05 ? "iso-top" : slope > 0 ? "iso-shade\" data-shade=\"3" : "iso-top pb-lee";
     out.push(`<path class="${cls}" d="${k.pathOf(quad, true)}"/>`);
   }
+  out.push(`</g>`);
   // back edge of the top surface and the edges of the right face
-  out.push(L(k.pathOf(SURF_FINE.map(([x, z]) => at([x, Y0, z]))) + k.segment([X1, Y0, M.surfaceZ(X1)], [X1, Y0, ZB], P) + k.segment([X1, Y0, ZB], [X1, Y1, ZB], P) + k.segment([X1, Y1, M.surfaceZ(X1)], [X1, Y1, ZB], P), { tone: "hi" }));
+  out.push(L(k.pathOf(SURF_FINE.map(([x, z]) => at([x, Y0, z]))), { tone: "hi" }).replace("<path", '<path data-part="backedge"'));
+  out.push(L(k.segment([X1, Y0, M.surfaceZ(X1)], [X1, Y0, ZB], P) + k.segment([X1, Y0, ZB], [X1, Y1, ZB], P) + k.segment([X1, Y1, M.surfaceZ(X1)], [X1, Y1, ZB], P), { tone: "hi" }));
   // breaks of slope as faint lines across the top
   const breaks = M.SURFACE.slice(1, -1).map(([x, z]) => k.segment([x, Y0, z], [x, Y1, z], P)).join("");
-  out.push(L(breaks, { tone: "faint" }));
+  out.push(L(breaks, { tone: "faint" }).replace("<path", '<path data-part="breaks"'));
   return out.join("");
 }
 
@@ -156,8 +158,9 @@ function RIDGE_W() { return M.RIDGE_X; }
 function frontFace() {
   const zt = (x) => M.surfaceZ(x);
   const outline = [[X0, ZB], ...SURF_FINE, [X1, ZB]];
-  const clip = `<clipPath id="pb-face"><path d="${facePath(outline)}"/></clipPath>`;
-  const out = [`<defs>${clip}</defs>`, region("pb-ast", outline)];
+  const clip = `<clipPath id="pb-face"><path data-part="clip" d="${facePath(outline)}"/></clipPath>`;
+  const out = [`<defs>${clip}</defs>`, region("pb-ast", outline, ' data-part="ast"')];
+  DYN.push({ part: "ast", head: [[X0, ZB]], x0: X0, x1: X1, tail: [[X1, ZB]] });
   // asthenosphere flow lines (faint, under everything)
   const flows = [];
   for (const z of [-40, -48, -56]) flows.push(facePath([[X0, z], [M.TRENCH_X - 10, z], [M.TRENCH_X + 20, z + 2]], false));
@@ -167,7 +170,8 @@ function frontFace() {
   const contX = M.TRENCH_X + 2;
   const contTop = SURF_FINE.filter(([x]) => x >= contX);
   const lithZ = -M.CONT_LITH_KM / M.KM_PER_UNIT;
-  out.push(region("pb-clith", [[contX, zt(contX)], ...contTop, [X1, lithZ], [contX + 30, lithZ]]));
+  out.push(region("pb-clith", [[contX, zt(contX)], ...contTop, [X1, lithZ], [contX + 30, lithZ]], ' data-part="clith"'));
+  DYN.push({ part: "clith", head: [], x0: contX, x1: X1, tail: [[X1, lithZ], [contX + 30, lithZ]] });
   const crustBase = (x) => {
     const base = -M.CONT_CRUST_KM / M.KM_PER_UNIT;
     const root = 5 * Math.exp(-(((x - M.ARC_X) / 14) ** 2)); // thickened crust under the arc
@@ -175,14 +179,16 @@ function frontFace() {
   };
   const crustBottom = [];
   for (let x = X1; x >= contX + 6; x -= 1) crustBottom.push([x, crustBase(x)]);
-  out.push(region("pb-ccrust", [[contX + 6, zt(contX + 6)], ...contTop.filter(([x]) => x > contX + 6), ...crustBottom]));
+  out.push(region("pb-ccrust", [[contX + 6, zt(contX + 6)], ...contTop.filter(([x]) => x > contX + 6), ...crustBottom], ' data-part="ccrust"'));
+  DYN.push({ part: "ccrust", head: [], x0: contX + 6, x1: X1, tail: crustBottom.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]) });
   // Moho as a line, and the base of the continental lithosphere
   out.push(L(facePath(crustBottom, false), { tone: "lo" }));
   out.push(L(facePath([[contX + 30, lithZ], [X1, lithZ]], false), { tone: "lo", dashed: true }));
   // accretionary wedge: scraped sediment between trench and coast, sitting on the slab
   const wedge = [[M.TRENCH_X, zt(M.TRENCH_X)], ...SURF_FINE.filter(([x]) => x > M.TRENCH_X && x < M.TRENCH_X + 15), [M.TRENCH_X + 15, zt(M.TRENCH_X + 15)], ...M.SLAB.filter(([x]) => x <= M.TRENCH_X + 15).reverse()];
   const wp = face(M.TRENCH_X, zt(M.TRENCH_X));
-  out.push(`<g data-part="wedge" data-ox="${wp[0].toFixed(1)}" data-oy="${wp[1].toFixed(1)}">`, region("pb-acc", wedge));
+  out.push(`<g data-part="wedge" data-ox="${wp[0].toFixed(1)}" data-oy="${wp[1].toFixed(1)}">`, region("pb-acc", wedge, ' data-part="acc"'));
+  DYN.push({ part: "acc", head: [], x0: M.TRENCH_X, x1: M.TRENCH_X + 15, tail: M.SLAB.filter(([x]) => x <= M.TRENCH_X + 15).reverse().map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]) });
   const thrusts = [];
   for (const dx of [3, 6.5, 10]) {
     const x0 = M.TRENCH_X + dx;
@@ -193,6 +199,7 @@ function frontFace() {
   out.push(L(thrusts.join(""), { tone: "lo" }), `</g>`);
   // before subduction the continental margin rests against the plate: this filler fades as the slab takes its place
   out.push(region("pb-clith", [[M.TRENCH_X - 0.5, zt(M.TRENCH_X - 0.5)], [contX, zt(contX)], [contX + 30, lithZ], [M.TRENCH_X - 6, lithZ], [M.TRENCH_X - 6, zt(M.TRENCH_X) - 3]], ' data-part="margin"'));
+  DYN.push({ part: "margin", head: [], x0: M.TRENCH_X - 0.5, x1: contX, tail: [[contX + 30, lithZ], [M.TRENCH_X - 6, lithZ], [M.TRENCH_X - 6, -8.5]] });
   // oceanic plates
   const R = plateRegions();
   out.push(region("pb-olith", R.westLith), region("pb-olith", R.eastLith, ' data-part="elith"'));
@@ -223,13 +230,15 @@ function frontFace() {
   out.push(`</g>`);
   // sea on the front face
   const seaTop = SURF_FINE.filter(([x]) => x <= M.COAST_X);
-  out.push(region("pb-sea", [[X0, M.SEA], [M.COAST_X, M.SEA], ...seaTop.reverse()]));
+  out.push(region("pb-sea", [[X0, M.SEA], [M.COAST_X, M.SEA], ...seaTop.reverse()], ' data-part="seafront"'));
+  DYN.push({ part: "seafront", head: [[X0, M.SEA], [M.COAST_X, M.SEA]], x0: M.COAST_X, x1: X0, tail: [] });
   out.push(L(facePath([[X0, M.SEA], [M.COAST_X, M.SEA]], false), { tone: "blue" }));
   // face outline
-  out.push(L(facePath(outline), { tone: "hi" }));
+  out.push(L(facePath(outline), { tone: "hi" }).replace("<path", '<path data-part="outline"'));
   return out.join("");
 }
 const DYKE = [];
+const DYN = [];
 function slabZ(x) {
   const s = M.SLAB;
   for (let i = 1; i < s.length; i++) if (s[i][0] >= x) { const t = (x - s[i - 1][0]) / (s[i][0] - s[i - 1][0]); return s[i - 1][1] + (s[i][1] - s[i - 1][1]) * t; }
@@ -271,6 +280,11 @@ const svg = k.figureSvg({
   body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/>`],
 });
 
+const TX = M.TRENCH_X;
+const S0 = M.SURFACE.map(([x, z]) => {
+  const init = { [TX - 4]: -3.45, [TX]: -3.4, [TX + 4]: -3.2, [TX + 11]: -2.2, [TX + 26]: 0.5, [TX + 34]: 0.6, [TX + 46]: 0.6, [TX + 58]: 0.55 };
+  return x in init ? init[x] : z;
+});
 const STAGES = [
   { title: "1. מצב ראשוני: הלוחות מתקרבים", text: "אוקיינוס ולצדו יבשת. ברכס המרכז-אוקייני נוצר כל הזמן קרום חדש, והלוח האוקייני נע לעבר היבשת. עדיין אין תעלה, אין לוח שוקע ואין הרי געש." },
   { title: "2. תחילת ההפחתה", text: "הלוח האוקייני קר וצפוף יותר מהיבשה, ולכן הוא מתכופף ומתחיל לשקוע מתחתיה. נוצרת תעלה, והלוח השוקע מתארך ככל שהלוחות ממשיכים להתכנס. לאורכו מתחילות רעידות אדמה, ובשולי התעלה נערמים משקעים לפריזמת סחיפה." },
@@ -334,15 +348,17 @@ const P = ${JSON.stringify(P)};
 const C = ${JSON.stringify({
   X0, X1, Y0, Y1, RIDGE_X: M.RIDGE_X, TRENCH_X: M.TRENCH_X, RATE_MIN: M.RATE_MIN, RATE_MAX: M.RATE_MAX, RATE_START: M.RATE_START,
   KM_PER_UNIT: M.KM_PER_UNIT, MYR_PER_SECOND: M.MYR_PER_SECOND, DIAL, KNOB_R, KNOB_TOP, RATE_FROM, RATE_SPAN,
-  CRUST_U: M.CRUST_KM / M.KM_PER_UNIT, LITH_U: M.OCEAN_LITH_KM / M.KM_PER_UNIT, ZB, MELT_Z: M.MELT[1],
+  CRUST_U: M.CRUST_KM / M.KM_PER_UNIT, LITH_U: M.OCEAN_LITH_KM / M.KM_PER_UNIT, ZB, MELT_Z: M.MELT[1], ARC_X: M.ARC_X, TX,
 })};
 const SURFACE = ${JSON.stringify(M.SURFACE)};
+const S0 = ${JSON.stringify(S0)};
+const DYN = ${JSON.stringify(DYN)};
 const LINE = ${JSON.stringify(M.PLATE.line.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const DYKE = ${JSON.stringify(DYKE.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const CONES = ${JSON.stringify(CONES)};
 const STAGES = ${JSON.stringify(STAGES)};
 const STAGE_FOCUS = ${JSON.stringify(STAGE_FOCUS.map((f) => (f ? at([f[0], Y1, f[1]]) : null)))};
-const SURF_LEN = ${M.PLATE.surfaceLength.toFixed(3)};
+let SURF_LEN = ${M.PLATE.surfaceLength.toFixed(3)};
 const STRIPE = 6;
 const GROW_ORDER = [4, 3, 2, 1, 0];
 const stage = document.querySelector(".iso-stage");
@@ -360,10 +376,22 @@ const stepBtns = [...document.querySelectorAll("[data-step]")];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const surfaceZ = (x) => { for (let i = 1; i < SURFACE.length; i++) if (x <= SURFACE[i][0]) { const t = (x - SURFACE[i-1][0]) / (SURFACE[i][0] - SURFACE[i-1][0]); return SURFACE[i-1][1] + (SURFACE[i][1] - SURFACE[i-1][1]) * t; } return SURFACE[SURFACE.length-1][1]; };
-const M_ = [0]; for (let i = 1; i < LINE.length; i++) M_.push(M_[i-1] + Math.hypot(LINE[i][0]-LINE[i-1][0], LINE[i][1]-LINE[i-1][1]));
-const TOTAL = M_[M_.length-1];
-const NRM = LINE.map((_, i) => { const a = LINE[Math.max(0, i - 1)], b = LINE[Math.min(LINE.length - 1, i + 1)]; const len = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [(b[1]-a[1]) / len, -(b[0]-a[0]) / len]; });
+const KX = SURFACE.map(([x]) => x), Z1 = SURFACE.map(([, z]) => z), Z = Z1.slice();
+const ROLE = KX.map((x) => (x >= C.TX - 12.5 && x <= C.TX + 17.5 ? 1 : x >= C.TX + 19.5 ? 2 : 0));
+const zAt = (zs, x) => { for (let i = 1; i < KX.length; i++) if (x <= KX[i]) { const t = (x - KX[i-1]) / (KX[i] - KX[i-1]); return zs[i-1] + (zs[i] - zs[i-1]) * t; } return zs[zs.length-1]; };
+const surfaceZ = (x) => zAt(Z, x);
+const LINE0 = LINE.map((p) => p.slice());
+const TI = LINE0.findIndex(([x]) => x >= C.TX - 1e-6);
+const M0 = [0]; for (let i = 1; i < LINE0.length; i++) M0.push(M0[i-1] + Math.hypot(LINE0[i][0]-LINE0[i-1][0], LINE0[i][1]-LINE0[i-1][1]));
+let M_ = [], NRM = [], TOTAL = 0;
+function relayLine() {
+  const dT = surfaceZ(C.TX) - zAt(Z1, C.TX);
+  for (let i = 0; i < LINE0.length; i++) LINE[i][1] = i < TI ? surfaceZ(LINE0[i][0]) : LINE0[i][1] + dT * Math.max(0, 1 - (M0[i] - M0[TI]) / 15);
+  M_ = [0]; for (let i = 1; i < LINE.length; i++) M_.push(M_[i-1] + Math.hypot(LINE[i][0]-LINE[i-1][0], LINE[i][1]-LINE[i-1][1]));
+  TOTAL = M_[M_.length-1]; SURF_LEN = M_[TI];
+  NRM = LINE.map((_, i) => { const a = LINE[Math.max(0, i - 1)], b = LINE[Math.min(LINE.length - 1, i + 1)]; const len = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [(b[1]-a[1]) / len, -(b[0]-a[0]) / len]; });
+}
+relayLine();
 const thick = (m) => C.LITH_U * Math.sqrt(Math.min(1, Math.max(0, m) / 55));
 const alongLine = (m) => { let i = 1; while (i < LINE.length - 1 && M_[i] < m) i++; const a = LINE[i-1], b = LINE[i]; const f = clamp((m - M_[i-1]) / (M_[i] - M_[i-1] || 1), 0, 1); const len = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return { p: [a[0] + (b[0]-a[0]) * f, a[1] + (b[1]-a[1]) * f], n: [(b[1]-a[1]) / len, -(b[0]-a[0]) / len] }; };
 const face = (x, z) => iso([x, C.Y1, z], P);
@@ -389,7 +417,7 @@ let st = 0, stT = 0, L = 0, drawnL = -1, myr = 0, meltOn = 0, pathOn = 0, bigM =
 const grow = CONES.map(() => 0);
 const focus = { x: 0, y: 0, r: 10, on: 0 };
 
-const craterOf = (i) => { const c = CONES[i], g = grow[i]; return [c.ox + (c.cx - c.ox) * g, c.oy + (c.cy - c.oy) * g]; };
+const craterOf = (i) => { const c = CONES[i], g = grow[i]; return [c.ox + (c.cx - c.ox) * g, c.oy + coneDy + (c.cy - c.oy) * g]; };
 const erupt = (i, n) => { const [x, y] = craterOf(i); let k = 0; for (const f of puffs) { if (k >= n) break; if (f.life > 0) continue; f.life = 1 + k * 0.12; f.x = x + (rnd() - 0.5) * 2; f.y = y - 1; f.r = 0.9 + rnd() * 0.6; f.vx = (rnd() - 0.4) * 4; k++; } };
 
 function plateTo(mEnd) {
@@ -405,6 +433,37 @@ function plateTo(mEnd) {
   etop.setAttribute("d", line(P1));
   const sb = []; for (let i = top.length - 1; i >= 0 && top[i][2] > SURF_LEN - 2; i--) sb.push(B[i]);
   ebase.setAttribute("d", sb.length > 1 ? line(sb) : "");
+}
+const surfPts = (x0, x1) => {
+  const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
+  const xs = [...new Set([lo, ...KX.filter((x) => x > lo && x < hi), ...Array.from({ length: Math.ceil((hi - lo) * 2) }, (_, i) => lo + i * 0.5).filter((x) => x > lo && x < hi), hi])].sort((a, b) => a - b);
+  if (x0 > x1) xs.reverse();
+  return xs.map((x) => [x, surfaceZ(x)]);
+};
+const fpath = (pts, closed) => "M" + pts.map(([x, z]) => fmt(face(x, z))).join("L") + (closed ? "Z" : "");
+const topEl = $("top"), breaksEl = $("breaks"), backEl = $("backedge"), clipEl = svg.querySelector('[data-part="clip"]'), outlineEl = $("outline");
+const dynEls = DYN.map((d) => [d, $(d.part)]);
+let fT = 1, fA = 1, coneDy = 0;
+function relief(nT, nA) {
+  if (Math.abs(nT - fT) < 0.004 && Math.abs(nA - fA) < 0.004) return;
+  fT = nT; fA = nA;
+  for (let i = 0; i < Z.length; i++) { const f = ROLE[i] === 1 ? fT : ROLE[i] === 2 ? fA : 1; Z[i] = S0[i] + (Z1[i] - S0[i]) * f; }
+  relayLine();
+  let html = "";
+  for (let i = 1; i < KX.length; i++) {
+    const xa = KX[i-1], xb = KX[i], za = Z[i-1], zb = Z[i], slope = (zb - za) / (xb - xa);
+    const q = [iso([xa, C.Y0, za], P), iso([xb, C.Y0, zb], P), iso([xb, C.Y1, zb], P), iso([xa, C.Y1, za], P)];
+    const cls = Math.abs(slope) < 0.05 ? 'class="iso-top"' : slope > 0 ? 'class="iso-shade" data-shade="3"' : 'class="iso-top pb-lee"';
+    html += '<path ' + cls + ' d="M' + q.map(fmt).join("L") + 'Z"/>';
+  }
+  topEl.innerHTML = html;
+  breaksEl.setAttribute("d", KX.slice(1, -1).map((x, i) => "M" + fmt(iso([x, C.Y0, Z[i + 1]], P)) + "L" + fmt(iso([x, C.Y1, Z[i + 1]], P))).join(""));
+  backEl.setAttribute("d", "M" + surfPts(C.X0, C.X1).map(([x, z]) => fmt(iso([x, C.Y0, z], P))).join("L"));
+  for (const [d, el] of dynEls) if (el) el.setAttribute("d", fpath([...d.head, ...surfPts(d.x0, d.x1), ...d.tail], true));
+  const out = fpath([[C.X0, C.ZB], ...surfPts(C.X0, C.X1), [C.X1, C.ZB]], true);
+  clipEl.setAttribute("d", out); outlineEl.setAttribute("d", out);
+  coneDy = face(C.ARC_X, surfaceZ(C.ARC_X))[1] - face(C.ARC_X, zAt(Z1, C.ARC_X))[1];
+  drawnL = -1;
 }
 const bandTop = (x0, x1) => { const xs = [x0]; for (let x = Math.ceil(x0 * 2) / 2; x < x1; x += 0.5) if (x > x0) xs.push(x); xs.push(x1); return "M" + xs.map((x) => fmt(iso([x, C.Y0, surfaceZ(x)], P))).join("L") + "L" + xs.reverse().map((x) => fmt(iso([x, C.Y1, surfaceZ(x)], P))).join("L") + "Z"; };
 const bandSlab = (m0, m1) => { const ms = [m0]; for (let m = Math.ceil(m0 * 2) / 2; m < m1; m += 0.5) if (m > m0) ms.push(m); ms.push(m1); const top = ms.map((m) => alongLine(m)); return "M" + top.map(({ p }) => fmt(face(p[0], p[1]))).join("L") + "L" + top.reverse().map(({ p, n }) => fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U))).join("L") + "Z"; };
@@ -427,6 +486,7 @@ function goTo(i) {
 }
 
 function draw() {
+  relief(smooth(L / 15), clamp(0.3 * pathOn + 0.7 * grow.reduce((a, b) => a + b, 0) / grow.length, 0, 1));
   if (Math.abs(L - drawnL) > 0.04) { plateTo(SURF_LEN + L); drawnL = L; }
   const mEnd = SURF_LEN + L;
   // seafloor stripes and polarity bands, fixed to the rock and carried with it
@@ -462,7 +522,7 @@ function draw() {
   wedgeG.setAttribute("opacity", w.toFixed(2));
   wedgeG.setAttribute("transform", "translate(" + wedgeG.dataset.ox + " " + wedgeG.dataset.oy + ") scale(" + Math.max(0.001, w).toFixed(3) + ") translate(" + -wedgeG.dataset.ox + " " + -wedgeG.dataset.oy + ")");
   // volcanoes grow from nothing
-  coneEls.forEach((el, i) => { const g = grow[i]; const c = CONES[i]; el.setAttribute("opacity", g > 0.01 ? "1" : "0"); el.setAttribute("transform", "translate(" + c.ox + " " + c.oy + ") scale(" + Math.max(0.001, g).toFixed(3) + ") translate(" + -c.ox + " " + -c.oy + ")"); });
+  coneEls.forEach((el, i) => { const g = grow[i]; const c = CONES[i]; el.setAttribute("opacity", g > 0.01 ? "1" : "0"); el.setAttribute("transform", "translate(" + c.ox + " " + (c.oy + coneDy).toFixed(1) + ") scale(" + Math.max(0.001, g).toFixed(3) + ") translate(" + -c.ox + " " + -c.oy + ")"); });
   marginEl.setAttribute("opacity", (1 - smooth(L / 12)).toFixed(2));
   melt.setAttribute("opacity", meltOn.toFixed(2));
   magmaPath.setAttribute("opacity", pathOn.toFixed(2));
