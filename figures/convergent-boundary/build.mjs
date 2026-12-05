@@ -193,7 +193,7 @@ function frontFace() {
   // oceanic plates
   const R = plateRegions();
   out.push(region("pb-olith", R.westLith), region("pb-olith", R.eastLith));
-  out.push(`<g data-part="crust">${region("pb-ocrust", R.westCrust)}${region("pb-ocrust", R.eastCrust)}</g>`);
+  out.push(`<g data-part="crust">${region("pb-ocrust", R.westCrust)}${region("pb-ocrust", R.eastCrust)}</g>`, `<path data-part="cbands" class="pb-cband" d=""/>`);
   // slab outlines (clipped to the face)
   const toBottom = (pts) => {
     const i = pts.findIndex(([, z]) => z < ZB);
@@ -215,7 +215,7 @@ function frontFace() {
   const ch = face(mx, -8.4);
   out.push(`<ellipse class="pb-chamber" cx="${ch[0].toFixed(1)}" cy="${ch[1].toFixed(1)}" rx="${(4.2 * scaleX()).toFixed(1)}" ry="${(1.5 * scaleZ()).toFixed(1)}"/>`);
   out.push(`<g data-part="magma" class="pb-magma"></g>`);
-  out.push(`<g data-part="quakes" class="pb-quakes"></g>`);
+  out.push(`<g data-part="rings" class="pb-rings"></g><g data-part="quakes" class="pb-quakes"></g>`);
   out.push(`</g>`);
   // sea on the front face
   const seaTop = SURF_FINE.filter(([x]) => x <= M.COAST_X);
@@ -255,14 +255,14 @@ function volcanoes() {
 }
 
 // seafloor magnetic stripes on the top face (rebuilt per frame)
-const stripesLayer = `<path data-part="stripes" class="iso-line" data-tone="mid" d=""/>`;
+const stripesLayer = `<path data-part="bands" class="pb-band" d=""/><path data-part="stripes" class="iso-line" data-tone="mid" d=""/>`;
 
 const svg = k.figureSvg({
   width: WIDTH,
   height: HEIGHT,
   label:
     "מודל גוש של גבול לוחות מתכנס על מעמד. בחזית הגוש חתך בקנה מידה אמיתי: לוח אוקייני נוצר ברכס המרכז-אוקייני, נע אל התעלה ושוקע מתחת ללוח היבשתי. בעומק כ-100 קילומטר המים שמשתחררים מהלוח השוקע ממיסים את טריז המעטפת, והמאגמה עולה לקשת של הרי געש. נקודות מהבהבות מסמנות רעידות אדמה לאורך הלוח השוקע. כפתור על המעמד קובע את קצב ההתכנסות.",
-  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes()],
+  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g>`],
 });
 
 const PAGE_EXTRA_CSS = `
@@ -276,6 +276,18 @@ const PAGE_EXTRA_CSS = `
 .pb-chamber{fill:var(--pb-chamber)}
 .pb-magma circle{fill:var(--anatomy-red)}
 .pb-quakes circle{fill:var(--anatomy-lit)}
+.iso{--pb-band:rgba(255,255,255,.09);--pb-cband:rgba(255,255,255,.28);--pb-ash:#8a8a8a}
+.iso[data-theme="light"]{--pb-band:rgba(0,0,0,.07);--pb-cband:rgba(0,0,0,.22);--pb-ash:#9a9a9a}
+.pb-band{fill:var(--pb-band);stroke:none}.pb-cband{fill:var(--pb-cband);stroke:none}
+.pb-rings circle{fill:none;stroke:var(--anatomy-lit);stroke-width:.7}
+.pb-plume circle{fill:var(--pb-ash)}.pb-plume circle[data-hot]{fill:var(--anatomy-red)}
+.pb-controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:18px;direction:rtl;font-size:13px;color:var(--anatomy-text)}
+.pb-controls button{min-width:44px;min-height:36px;padding:0 14px;border-radius:6px;border:1px solid var(--anatomy-mid);background:transparent;color:var(--anatomy-strong);font:inherit;cursor:pointer}
+.pb-controls button:focus-visible,.pb-controls input:focus-visible{outline:2px solid var(--anatomy-hi);outline-offset:2px}
+.pb-controls label{display:flex;align-items:center;gap:8px;flex:1 1 220px}
+.pb-controls input[type=range]{flex:1;accent-color:var(--anatomy-red);min-height:28px}
+.pb-controls output{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pb-clock{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--anatomy-muted)}
 .iso-plate-corner,.iso-legend{direction:rtl;unicode-bidi:plaintext}
 .iso-plate-corner[data-corner="title"],.iso-plate-corner[data-corner="hint"]{text-transform:none;letter-spacing:.02em;font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px}
 .iso-plate-corner[data-corner="readout"],.iso-plate-corner[data-corner="fig"]{font-family:ui-sans-serif,system-ui,sans-serif;font-size:11.5px}
@@ -294,11 +306,13 @@ const C = ${JSON.stringify({
 const SURFACE = ${JSON.stringify(M.SURFACE)};
 const LINE = ${JSON.stringify(M.PLATE.line.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const DYKE = ${JSON.stringify(DYKE.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
+const CRATER = ${JSON.stringify(at([M.ARC_X, VOLCANOES[VOLCANOES.length - 1].y, M.surfaceZ(M.ARC_X) + VOLCANOES[VOLCANOES.length - 1].h]))};
 const SURF_LEN = ${M.PLATE.surfaceLength.toFixed(3)};
 const STRIPE = 6;
 const stage = document.querySelector(".iso-stage");
 const svg = stage.querySelector("svg");
 const $ = (name) => svg.querySelector('[data-part="' + name + '"]');
+const bandsP = $("bands"), cbandsP = $("cbands"), ringsG = $("rings"), plumeG = $("plume");
 const stripes = $("stripes"), marks = $("slabmarks"), pointer = $("pointer"), magmaG = $("magma"), quakesG = $("quakes"), melt = $("melt");
 const readout = document.querySelector("[data-readout]");
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -317,6 +331,14 @@ const NS = "http://www.w3.org/2000/svg";
 const pool = (g, n, r) => Array.from({ length: n }, () => { const c = document.createElementNS(NS, "circle"); c.setAttribute("r", r); c.setAttribute("opacity", "0"); g.appendChild(c); return c; });
 const quakeDots = pool(quakesG, 16, 1.4), magmaDots = pool(magmaG, 6, 0.9);
 const quakes = quakeDots.map(() => ({ life: 0, x: 0, y: 0 }));
+const ringDots = pool(ringsG, 16, 1);
+const puffDots = pool(plumeG, 14, 1);
+const puffs = puffDots.map(() => ({ life: 0, x: 0, y: 0, r: 1, vx: 0 }));
+let erupted = 0, elapsed = 0, playing = true;
+const clockEl = document.querySelector("[data-clock]"), rangeEl = document.querySelector("[data-rate]"), rateOut = document.querySelector("[data-rate-out]"), playEl = document.querySelector("[data-play]");
+const erupt = () => { erupted++; for (let k = 0; k < 4; k++) { const f = puffs.find((q) => q.life <= 0); if (!f) break; f.life = 1 + k * 0.15; f.x = CRATER[0] + (rnd() - 0.5) * 1.5; f.y = CRATER[1] - 1; f.r = 0.8; f.vx = (rnd() - 0.3) * 3; } };
+const bandTop = (x0, x1) => { const xs = [x0]; for (let x = Math.ceil(x0 * 2) / 2; x < x1; x += 0.5) if (x > x0) xs.push(x); xs.push(x1); return "M" + xs.map((x) => fmt(iso([x, C.Y0, surfaceZ(x)], P))).join("L") + "L" + xs.reverse().map((x) => fmt(iso([x, C.Y1, surfaceZ(x)], P))).join("L") + "Z"; };
+const bandSlab = (m0, m1) => { const ms = [m0]; for (let m = Math.ceil(m0 * 2) / 2; m < m1; m += 0.5) if (m > m0) ms.push(m); ms.push(m1); const top = ms.map((m) => alongLine(m)); return "M" + top.map(({ p }) => fmt(face(p[0], p[1]))).join("L") + "L" + top.reverse().map(({ p, n }) => fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U))).join("L") + "Z"; };
 const blobs = magmaDots.map((_, i) => ({ m: (i / magmaDots.length) * DYKE_LEN }));
 
 let rate = C.RATE_START, target = rate, shift = 0, quakeClock = 0, tour = 0, touring = true, visible = false, frame = 0, last = 0, idle = 0;
@@ -342,6 +364,31 @@ function draw() {
   }
   stripes.setAttribute("d", top);
   marks.setAttribute("d", slab);
+  // alternating magnetic polarity bands, fixed to the rock and carried with it
+  const base = Math.floor(shift / STRIPE);
+  let bands = "", cb = "";
+  let j = 0;
+  for (let m0 = phase - STRIPE; m0 < TOTAL; m0 += STRIPE, j++) {
+    if (((j - base) % 2 + 2) % 2) continue;
+    const a0 = Math.max(0, m0), a1 = Math.min(TOTAL, m0 + STRIPE);
+    if (a1 <= a0) continue;
+    const s0 = Math.min(a0, SURF_LEN), s1 = Math.min(a1, SURF_LEN);
+    const k = (C.TRENCH_X - C.RIDGE_X) / SURF_LEN;
+    if (s1 > s0) {
+      bands += bandTop(C.RIDGE_X + s0 * k, C.RIDGE_X + s1 * k);
+      const w0 = Math.max(C.X0, C.RIDGE_X - s1 * k), w1 = C.RIDGE_X - s0 * k;
+      if (w1 > w0) bands += bandTop(w0, w1);
+    }
+    const l0 = Math.max(a0, SURF_LEN), l1 = a1;
+    if (l1 > l0 && alongLine(l0).p[1] > C.ZB) cb += bandSlab(l0, l1);
+  }
+  bandsP.setAttribute("d", bands);
+  cbandsP.setAttribute("d", cb);
+  quakes.forEach((q, i) => { const d = ringDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", (1.5 + (1 - q.life) * 9).toFixed(2)); d.setAttribute("opacity", (q.life * 0.8).toFixed(2)); } else d.setAttribute("opacity", "0"); });
+  puffs.forEach((q, i) => { const d = puffDots[i]; if (q.life > 0 && q.life <= 1) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", q.r.toFixed(2)); d.setAttribute("opacity", Math.min(0.85, q.life).toFixed(2)); if (q.life > 0.75) d.setAttribute("data-hot", ""); else d.removeAttribute("data-hot"); } else d.setAttribute("opacity", "0"); });
+  if (clockEl) { const t = elapsed.toFixed(1), km = Math.round(shift * C.KM_PER_UNIT); const ct = "זמן שחלף: " + t + " מיליון שנה · הלוח נע " + km.toLocaleString("he-IL") + " ק״מ · התפרצויות: " + erupted; if (clockEl.textContent !== ct) clockEl.textContent = ct; }
+  if (rateOut) { const ro = (Math.round(rate * 2) / 2).toLocaleString("he-IL") + " ס״מ/שנה"; if (rateOut.textContent !== ro) rateOut.textContent = ro; }
+  if (rangeEl && document.activeElement !== rangeEl) rangeEl.value = String(Math.round(rate * 2) / 2);
   const a = C.RATE_FROM + ((rate - C.RATE_MIN) / (C.RATE_MAX - C.RATE_MIN)) * C.RATE_SPAN;
   pointer.setAttribute("d", lineOnTop([C.DIAL[0], C.DIAL[1]], [C.DIAL[0] + Math.sin(a) * (C.KNOB_R - 0.5), C.DIAL[1] - Math.cos(a) * (C.KNOB_R - 0.5)], C.KNOB_TOP, P));
   quakes.forEach((q, i) => { const d = quakeDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 1.6).toFixed(2)); d.setAttribute("r", (1 + (1 - q.life) * 2.4).toFixed(2)); } else d.setAttribute("opacity", "0"); });
@@ -358,6 +405,8 @@ function tick(now) {
   last = now;
   if (touring) { tour += dt; target = 6 + 3 * Math.sin(tour * 0.35); }
   rate += (target - rate) * (1 - Math.exp(-dt / 0.35));
+  if (!playing) { draw(); frame = visible ? requestAnimationFrame(tick) : 0; return; }
+  elapsed += dt * C.MYR_PER_SECOND;
   const speed = (rate * 10 * C.MYR_PER_SECOND) / C.KM_PER_UNIT; // units per second
   shift += speed * dt;
   // earthquakes: more often when plates converge faster, mostly shallow
@@ -373,28 +422,31 @@ function tick(now) {
     }
   }
   quakes.forEach((q) => { q.life -= dt / 0.9; });
-  blobs.forEach((b) => { b.m += dt * (1.2 + rate * 0.35); if (b.m > DYKE_LEN) b.m -= DYKE_LEN; });
+  blobs.forEach((b) => { b.m += dt * (1.2 + rate * 0.35); if (b.m > DYKE_LEN) { b.m -= DYKE_LEN; erupt(); } });
+  puffs.forEach((q) => { if (q.life > 0) { q.life -= dt / 2.4; if (q.life <= 1) { q.y -= dt * 9; q.x += q.vx * dt; q.r += dt * 2.2; } } });
   draw();
   frame = visible ? requestAnimationFrame(tick) : 0;
 }
 const run = () => { if (!frame && visible && !still.matches) { last = 0; frame = requestAnimationFrame(tick); } };
 const steer = (next) => { touring = false; target = clamp(next, C.RATE_MIN, C.RATE_MAX); clearTimeout(idle); idle = setTimeout(() => { touring = true; }, 5000); if (still.matches) { rate = target; draw(); } run(); };
 new IntersectionObserver((entries) => { visible = entries[entries.length - 1].isIntersecting; if (visible) run(); }, { rootMargin: "120px 0px" }).observe(stage);
-stage.addEventListener("pointermove", (event) => { const box = svg.getBoundingClientRect(); const share = clamp((event.clientX - box.left) / box.width, 0, 1); steer(C.RATE_MIN + share * (C.RATE_MAX - C.RATE_MIN)); });
+stage.addEventListener("pointermove", (event) => { if (event.pointerType !== "mouse") return; const box = svg.getBoundingClientRect(); const share = clamp((event.clientX - box.left) / box.width, 0, 1); steer(C.RATE_MIN + share * (C.RATE_MAX - C.RATE_MIN)); });
 stage.addEventListener("keydown", (event) => {
   const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
   if (event.key === "Home") steer(C.RATE_MIN); else if (event.key === "End") steer(C.RATE_MAX); else if (step) steer(Math.round(target) + step); else return;
   event.preventDefault();
 });
+rangeEl?.addEventListener("input", () => steer(Number(rangeEl.value)));
+playEl?.addEventListener("click", () => { playing = !playing; playEl.textContent = playing ? "השהיה" : "הפעלה"; playEl.setAttribute("aria-pressed", String(!playing)); run(); });
 // a still, meaningful first frame: a few stripes, quakes and magma already in place
-shift = 2.5; quakes.slice(0, 6).forEach(() => { quakeClock = 1.01; tick.call(null, 0); });
+shift = 2.5; quakes.slice(0, 6).forEach(() => { quakeClock = 1.01; tick.call(null, 0); }); elapsed = 0; shift = 2.5;
 last = 0; draw();
 `;
 
 const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
   fig: "איור 1",
   title: "גבול לוחות מתכנס: אוקייני מתחת ליבשתי",
-  hint: "העבירו את העכבר לשינוי הקצב",
+  hint: "העכבר או המחוון משנים את הקצב",
   readout: "",
   keys: [
     { mark: "lit", label: "הקרום האוקייני והסימנים עליו: נוצרים ברכס, נעים אל התעלה ושוקעים" },
@@ -405,7 +457,7 @@ const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
   ],
   caption:
     `לוח אוקייני כבד וקר שוקע בתעלה מתחת ללוח יבשתי קל ממנו (הפחתה). בעומק של כ-${M.MELT_DEPTH_KM} ק״מ משתחררים מים מהלוח השוקע ומורידים את טמפרטורת ההתכה של המעטפת שמעליו. המאגמה שנוצרת עולה ומזינה שרשרת הרי געש כ-${M.ARC_GAP_KM} ק״מ מהתעלה. בשולי התעלה נגרדים משקעים ונערמים לפריזמת סחיפה, ולאורך הלוח השוקע מתרחשות רעידות אדמה, עד עומק של כ-700 ק״מ. לוחות מתכנסים בקצב של 2 עד 10 ס״מ בשנה. החתך בקנה מידה אמיתי (משנת 1 = 4 ק״מ), התבליט מעל פני השטח מוגזם פי ${M.RELIEF}, ושנייה אחת באנימציה היא 400,000 שנה.`,
-  body: `<div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div>`,
+  body: `<div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div><div class="pb-controls"><button type="button" data-play aria-pressed="false">השהיה</button><label>קצב התכנסות <input type="range" data-rate min="${M.RATE_MIN}" max="${M.RATE_MAX}" step="0.5" value="${M.RATE_START}" aria-label="קצב התכנסות בסנטימטרים לשנה"><output data-rate-out>${M.RATE_START} ס״מ/שנה</output></label><span class="pb-clock" data-clock aria-live="off"></span></div>`,
 });
 
 const out = theme === "light" ? "index-light.html" : "index.html";
