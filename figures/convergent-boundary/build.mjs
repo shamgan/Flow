@@ -181,7 +181,8 @@ function frontFace() {
   out.push(L(facePath([[contX + 30, lithZ], [X1, lithZ]], false), { tone: "lo", dashed: true }));
   // accretionary wedge: scraped sediment between trench and coast, sitting on the slab
   const wedge = [[M.TRENCH_X, zt(M.TRENCH_X)], ...SURF_FINE.filter(([x]) => x > M.TRENCH_X && x < M.TRENCH_X + 15), [M.TRENCH_X + 15, zt(M.TRENCH_X + 15)], ...M.SLAB.filter(([x]) => x <= M.TRENCH_X + 15).reverse()];
-  out.push(region("pb-acc", wedge));
+  const wp = face(M.TRENCH_X, zt(M.TRENCH_X));
+  out.push(`<g data-part="wedge" data-ox="${wp[0].toFixed(1)}" data-oy="${wp[1].toFixed(1)}">`, region("pb-acc", wedge));
   const thrusts = [];
   for (const dx of [3, 6.5, 10]) {
     const x0 = M.TRENCH_X + dx;
@@ -189,11 +190,13 @@ function frontFace() {
     const ze = slabZ(xe);
     thrusts.push(facePath([[x0, zt(x0)], [x0 + 2.2, (zt(x0) + ze) / 2 - 0.6], [xe, ze]], false));
   }
-  out.push(L(thrusts.join(""), { tone: "lo" }));
+  out.push(L(thrusts.join(""), { tone: "lo" }), `</g>`);
+  // before subduction the continental margin rests against the plate: this filler fades as the slab takes its place
+  out.push(region("pb-clith", [[M.TRENCH_X - 0.5, zt(M.TRENCH_X - 0.5)], [contX, zt(contX)], [contX + 30, lithZ], [M.TRENCH_X - 6, lithZ], [M.TRENCH_X - 6, zt(M.TRENCH_X) - 3]], ' data-part="margin"'));
   // oceanic plates
   const R = plateRegions();
-  out.push(region("pb-olith", R.westLith), region("pb-olith", R.eastLith));
-  out.push(`<g data-part="crust">${region("pb-ocrust", R.westCrust)}${region("pb-ocrust", R.eastCrust)}</g>`, `<path data-part="cbands" class="pb-cband" d=""/>`);
+  out.push(region("pb-olith", R.westLith), region("pb-olith", R.eastLith, ' data-part="elith"'));
+  out.push(`<g data-part="crust">${region("pb-ocrust", R.westCrust)}${region("pb-ocrust", R.eastCrust, ' data-part="ecrust"')}</g>`, `<path data-part="cbands" class="pb-cband" d=""/>`);
   // slab outlines (clipped to the face)
   const toBottom = (pts) => {
     const i = pts.findIndex(([, z]) => z < ZB);
@@ -202,8 +205,8 @@ function frontFace() {
     const t = (a[1] - ZB) / (a[1] - b[1]);
     return [...pts.slice(0, i), [a[0] + (b[0] - a[0]) * t, ZB]];
   };
-  out.push(L(facePath(toBottom(R.eastLith.slice(R.eastLith.length / 2).reverse()), false), { tone: "mid" }));
-  out.push(L(facePath(toBottom(M.PLATE.line), false), { tone: "lit" }));
+  out.push(L(facePath(toBottom(R.eastLith.slice(R.eastLith.length / 2).reverse()), false), { tone: "mid" }).replace("<path", '<path data-part="ebase"'));
+  out.push(L(facePath(toBottom(M.PLATE.line), false), { tone: "lit" }).replace("<path", '<path data-part="etop"'));
   // live marks on the slab crust (rebuilt per frame)
   out.push(`<path data-part="slabmarks" class="iso-line" data-tone="lit" d=""/>`);
   // mantle wedge melt zone, magma path and chamber
@@ -211,9 +214,10 @@ function frontFace() {
   out.push(`<ellipse data-part="melt" class="pb-melt" cx="${face(mx - 1, mz + 4)[0].toFixed(1)}" cy="${face(mx - 1, mz + 4)[1].toFixed(1)}" rx="${(8 * scaleX()).toFixed(1)}" ry="${(3.6 * scaleZ()).toFixed(1)}"/>`);
   const dyke = [[mx - 1, mz + 5], [mx + 0.6, mz + 12], [mx - 0.6, -10.5], [mx, -6.4], [mx - 0.2, -2.4], [mx, zt(mx)]];
   DYKE.push(...dyke);
-  out.push(L(facePath(dyke, false), { tone: "red" }));
+  out.push(`<g data-part="magmapath">`, L(facePath(dyke, false), { tone: "red" }));
   const ch = face(mx, -8.4);
   out.push(`<ellipse class="pb-chamber" cx="${ch[0].toFixed(1)}" cy="${ch[1].toFixed(1)}" rx="${(4.2 * scaleX()).toFixed(1)}" ry="${(1.5 * scaleZ()).toFixed(1)}"/>`);
+  out.push(`</g>`);
   out.push(`<g data-part="magma" class="pb-magma"></g>`);
   out.push(`<g data-part="rings" class="pb-rings"></g><g data-part="quakes" class="pb-quakes"></g>`);
   out.push(`</g>`);
@@ -247,9 +251,11 @@ function volcanoes() {
     const base = M.surfaceZ(M.ARC_X);
     const F = G.frameAlong([M.ARC_X, v.y, base], [0, 0, 1]);
     const profile = [[0, v.r], [v.h * 0.35, v.r * 0.58, 1], [v.h * 0.8, v.r * 0.24, 1], [v.h, v.r * 0.16]];
+    const b = at([M.ARC_X, v.y, base]);
+    out.push(`<g data-cone="${VOLCANOES.indexOf(v)}" data-ox="${b[0].toFixed(1)}" data-oy="${b[1].toFixed(1)}">`);
     out.push(`<path class="iso-halo" style="filter:blur(3px);opacity:.5" d="${k.cylinder(M.ARC_X, v.y, v.r, base, 0.1, P, 40).fill}"/>`);
     out.push(S(G.solidOf(profile, F, P), { tone: "hi" }));
-    out.push(L(k.ring(M.ARC_X, v.y, v.r * 0.1, base + v.h, P, 20), { tone: "red" }));
+    out.push(L(k.ring(M.ARC_X, v.y, v.r * 0.1, base + v.h, P, 20), { tone: "red" }), `</g>`);
   }
   return out.join("");
 }
@@ -262,27 +268,24 @@ const svg = k.figureSvg({
   height: HEIGHT,
   label:
     "מודל גוש של גבול לוחות מתכנס על מעמד. בחזית הגוש חתך בקנה מידה אמיתי: לוח אוקייני נוצר ברכס המרכז-אוקייני, נע אל התעלה ושוקע מתחת ללוח היבשתי. בעומק כ-100 קילומטר המים שמשתחררים מהלוח השוקע ממיסים את טריז המעטפת, והמאגמה עולה לקשת של הרי געש. נקודות מהבהבות מסמנות רעידות אדמה לאורך הלוח השוקע. כפתור על המעמד קובע את קצב ההתכנסות.",
-  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/><g data-part="tracer" opacity="0"><circle class="pb-tracer-halo" r="5"/><circle class="pb-tracer" r="2.6"/></g>`],
+  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/>`],
 });
 
 const STAGES = [
-  { title: "1. רכס מרכז-אוקייני", text: "מאגמה מהמעטפת עולה ברכס, מתקררת ויוצרת קרום אוקייני חדש. הנקודה הלבנה היא פיסת קרום שנולדה עכשיו, ונעקוב אחריה לאורך כל הדרך." },
-  { title: "2. התפשטות קרקעית הים", text: "הלוח מתרחק מהרכס, מתקרר ומתעבה. הרצועות הכהות והבהירות שומרות את היפוכי השדה המגנטי של כדור הארץ, ונעות יחד עם הסלע." },
-  { title: "3. התעלה", text: "הלוח האוקייני צפוף יותר מהלוח היבשתי, ולכן הוא שוקע מתחתיו לתוך התעלה. משקעים שהיו על הקרום נגרדים ונערמים לפריזמת סחיפה." },
-  { title: "4. הלוח השוקע ורעידות האדמה", text: "הלוח נתקע ומחליק לסירוגין מול הלוח שמעליו, והמאמצים בתוכו משתחררים ברעידות אדמה. המוקדים יוצרים אזור משופע לאורך הלוח: אזור ואדאטי–בניוף." },
-  { title: "5. מים משתחררים, המעטפת נמסה", text: "בעומק של כ-100 ק״מ החום והלחץ סוחטים מים מהמינרלים שבקרום. המים עולים לטריז המעטפת שמעל ומורידים את טמפרטורת ההתכה שלו, וחלק מהסלע נמס." },
-  { title: "6. המאגמה עולה", text: "המאגמה קלה מהסלע שסביבה, ולכן היא מפלסת דרך למעלה דרך הקרום היבשתי ונאספת בתא מאגמה מתחת לפני השטח." },
-  { title: "7. התפרצות וקשת הרי געש", text: "המאגמה פורצת אל פני השטח. התפרצויות חוזרות לאורך מיליוני שנים בונות שרשרת הרי געש במרחק של כ-140 ק״מ מהתעלה. ואז המסע מתחיל מחדש." },
+  { title: "1. מצב ראשוני: הלוחות מתקרבים", text: "אוקיינוס ולצדו יבשת. ברכס המרכז-אוקייני נוצר כל הזמן קרום חדש, והלוח האוקייני נע לעבר היבשת. עדיין אין תעלה, אין לוח שוקע ואין הרי געש." },
+  { title: "2. תחילת ההפחתה", text: "הלוח האוקייני קר וצפוף יותר מהיבשה, ולכן הוא מתכופף ומתחיל לשקוע מתחתיה. נוצרת תעלה, והלוח השוקע מתארך ככל שהלוחות ממשיכים להתכנס. לאורכו מתחילות רעידות אדמה, ובשולי התעלה נערמים משקעים לפריזמת סחיפה." },
+  { title: "3. בעומק 100 ק״מ: המעטפת נמסה", text: "כשקצה הלוח מגיע לעומק של כ-100 ק״מ, החום והלחץ סוחטים ממנו מים. המים עולים לטריז המעטפת שמעליו, מורידים את טמפרטורת ההתכה שלו, וחלק מהסלע נמס." },
+  { title: "4. המאגמה עולה", text: "המאגמה קלה מהסלע שסביבה, ולכן היא מפלסת דרך למעלה דרך הקרום היבשתי ונאספת בתא מאגמה מתחת לפני השטח." },
+  { title: "5. נולדים הרי געש", text: "המאגמה פורצת אל פני השטח. התפרצות אחר התפרצות נבנים הרי געש, ומתפתחת שרשרת שלמה מעל המקום שבו הלוח הגיע לעומק ההתכה, כ-140 ק״מ מהתעלה." },
+  { title: "6. מערכת בוגרת", text: "כל התהליכים פועלים יחד: הלוח ממשיך לשקוע לעומק המעטפת, רעידות אדמה לאורכו, פריזמת הסחיפה גדלה והרי הגעש ממשיכים להתפרץ. כך נראים היום האנדים שבדרום אמריקה." },
 ];
-const STAGE_FOCUS = [
-  [M.RIDGE_X, M.surfaceZ(M.RIDGE_X)],
-  null,
-  [M.TRENCH_X + 4, M.surfaceZ(M.TRENCH_X) - 2],
-  null,
-  [M.MELT[0] - 1, M.MELT[1] + 4],
-  [M.MELT[0], -12],
-  null,
-];
+const STAGE_FOCUS = [[M.TRENCH_X - 4, M.surfaceZ(M.TRENCH_X) + 1], [M.TRENCH_X + 3, M.surfaceZ(M.TRENCH_X) - 3], [M.MELT[0] - 1, M.MELT[1] + 4], [M.MELT[0], -12], null, null];
+const CONES = VOLCANOES.map((v) => {
+  const base = M.surfaceZ(M.ARC_X);
+  const o = at([M.ARC_X, v.y, base]);
+  const c = at([M.ARC_X, v.y, base + v.h]);
+  return { ox: +o[0].toFixed(1), oy: +o[1].toFixed(1), cx: +c[0].toFixed(1), cy: +c[1].toFixed(1) };
+});
 const PAGE_EXTRA_CSS = `
 .pb{stroke:none}
 .iso{--pb-ast:#0e0e0e;--pb-olith:#2b2b2b;--pb-ocrust:#5c5c5c;--pb-clith:#1d1d1d;--pb-ccrust:#343434;--pb-acc:#3d372c;--pb-sea:rgba(107,155,255,.10);--pb-water:rgba(107,155,255,.07);--pb-melt:rgba(255,107,107,.30);--pb-chamber:rgba(255,107,107,.45)}
@@ -330,214 +333,226 @@ const live = `
 const P = ${JSON.stringify(P)};
 const C = ${JSON.stringify({
   X0, X1, Y0, Y1, RIDGE_X: M.RIDGE_X, TRENCH_X: M.TRENCH_X, RATE_MIN: M.RATE_MIN, RATE_MAX: M.RATE_MAX, RATE_START: M.RATE_START,
-  SLAB_TO_MELT_KM: M.SLAB_TO_MELT_KM, KM_PER_UNIT: M.KM_PER_UNIT, MYR_PER_SECOND: M.MYR_PER_SECOND, DIAL, KNOB_R, KNOB_TOP, RATE_FROM, RATE_SPAN,
-  CRUST_U: M.CRUST_KM / M.KM_PER_UNIT, ZB,
+  KM_PER_UNIT: M.KM_PER_UNIT, MYR_PER_SECOND: M.MYR_PER_SECOND, DIAL, KNOB_R, KNOB_TOP, RATE_FROM, RATE_SPAN,
+  CRUST_U: M.CRUST_KM / M.KM_PER_UNIT, LITH_U: M.OCEAN_LITH_KM / M.KM_PER_UNIT, ZB, MELT_Z: M.MELT[1],
 })};
 const SURFACE = ${JSON.stringify(M.SURFACE)};
 const LINE = ${JSON.stringify(M.PLATE.line.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
 const DYKE = ${JSON.stringify(DYKE.map(([x, z]) => [+x.toFixed(2), +z.toFixed(2)]))};
-const CRATER = ${JSON.stringify(at([M.ARC_X, VOLCANOES[VOLCANOES.length - 1].y, M.surfaceZ(M.ARC_X) + VOLCANOES[VOLCANOES.length - 1].h]))};
+const CONES = ${JSON.stringify(CONES)};
 const STAGES = ${JSON.stringify(STAGES)};
 const STAGE_FOCUS = ${JSON.stringify(STAGE_FOCUS.map((f) => (f ? at([f[0], Y1, f[1]]) : null)))};
-const MELT_Z = ${M.MELT[1].toFixed(3)};
 const SURF_LEN = ${M.PLATE.surfaceLength.toFixed(3)};
 const STRIPE = 6;
+const GROW_ORDER = [4, 3, 2, 1, 0];
 const stage = document.querySelector(".iso-stage");
 const svg = stage.querySelector("svg");
 const $ = (name) => svg.querySelector('[data-part="' + name + '"]');
-const bandsP = $("bands"), cbandsP = $("cbands"), ringsG = $("rings"), plumeG = $("plume");
 const stripes = $("stripes"), marks = $("slabmarks"), pointer = $("pointer"), magmaG = $("magma"), quakesG = $("quakes"), melt = $("melt");
+const bandsP = $("bands"), cbandsP = $("cbands"), ringsG = $("rings"), plumeG = $("plume"), waterG = $("water"), blobEl = $("blob"), focusEl = $("focus");
+const elith = $("elith"), ecrust = $("ecrust"), etop = $("etop"), ebase = $("ebase"), wedgeG = $("wedge"), magmaPath = $("magmapath");
+const marginEl = $("margin");
+const coneEls = CONES.map((_, i) => svg.querySelector('[data-cone="' + i + '"]'));
 const readout = document.querySelector("[data-readout]");
+const clockEl = document.querySelector("[data-clock]"), rangeEl = document.querySelector("[data-rate]"), rateOut = document.querySelector("[data-rate-out]"), playEl = document.querySelector("[data-play]");
+const storyTitle = document.querySelector("[data-stage-title]"), storyText = document.querySelector("[data-stage-text]");
+const stepBtns = [...document.querySelectorAll("[data-step]")];
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const surfaceZ = (x) => { for (let i = 1; i < SURFACE.length; i++) if (x <= SURFACE[i][0]) { const t = (x - SURFACE[i-1][0]) / (SURFACE[i][0] - SURFACE[i-1][0]); return SURFACE[i-1][1] + (SURFACE[i][1] - SURFACE[i-1][1]) * t; } return SURFACE[SURFACE.length-1][1]; };
 const M_ = [0]; for (let i = 1; i < LINE.length; i++) M_.push(M_[i-1] + Math.hypot(LINE[i][0]-LINE[i-1][0], LINE[i][1]-LINE[i-1][1]));
 const TOTAL = M_[M_.length-1];
+const NRM = LINE.map((_, i) => { const a = LINE[Math.max(0, i - 1)], b = LINE[Math.min(LINE.length - 1, i + 1)]; const len = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return [(b[1]-a[1]) / len, -(b[0]-a[0]) / len]; });
+const thick = (m) => C.LITH_U * Math.sqrt(Math.min(1, Math.max(0, m) / 55));
 const alongLine = (m) => { let i = 1; while (i < LINE.length - 1 && M_[i] < m) i++; const a = LINE[i-1], b = LINE[i]; const f = clamp((m - M_[i-1]) / (M_[i] - M_[i-1] || 1), 0, 1); const len = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1; return { p: [a[0] + (b[0]-a[0]) * f, a[1] + (b[1]-a[1]) * f], n: [(b[1]-a[1]) / len, -(b[0]-a[0]) / len] }; };
 const face = (x, z) => iso([x, C.Y1, z], P);
 const fmt = (p) => p[0].toFixed(1) + " " + p[1].toFixed(1);
 const DYKE_M = [0]; for (let i = 1; i < DYKE.length; i++) DYKE_M.push(DYKE_M[i-1] + Math.hypot(DYKE[i][0]-DYKE[i-1][0], DYKE[i][1]-DYKE[i-1][1]));
 const alongDyke = (m) => { let i = 1; while (i < DYKE.length - 1 && DYKE_M[i] < m) i++; const a = DYKE[i-1], b = DYKE[i]; const f = clamp((m - DYKE_M[i-1]) / (DYKE_M[i] - DYKE_M[i-1] || 1), 0, 1); return [a[0] + (b[0]-a[0]) * f, a[1] + (b[1]-a[1]) * f]; };
 const DYKE_LEN = DYKE_M[DYKE_M.length-1];
+let MELT_L = 0; for (let m = SURF_LEN; m < TOTAL; m += 0.25) { if (alongLine(m).p[1] <= C.MELT_Z) { MELT_L = m - SURF_LEN; break; } }
+const L_MAX = TOTAL - SURF_LEN;
 
 const NS = "http://www.w3.org/2000/svg";
 const pool = (g, n, r) => Array.from({ length: n }, () => { const c = document.createElementNS(NS, "circle"); c.setAttribute("r", r); c.setAttribute("opacity", "0"); g.appendChild(c); return c; });
-const quakeDots = pool(quakesG, 16, 1.4), magmaDots = pool(magmaG, 6, 0.9);
+const quakeDots = pool(quakesG, 16, 1.4), ringDots = pool(ringsG, 16, 1), magmaDots = pool(magmaG, 6, 0.9), puffDots = pool(plumeG, 18, 1), waterDots = pool(waterG, 14, 1.2);
 const quakes = quakeDots.map(() => ({ life: 0, x: 0, y: 0 }));
-const ringDots = pool(ringsG, 16, 1);
-const puffDots = pool(plumeG, 14, 1);
 const puffs = puffDots.map(() => ({ life: 0, x: 0, y: 0, r: 1, vx: 0 }));
-let erupted = 0, elapsed = 0, playing = true;
-const clockEl = document.querySelector("[data-clock]"), rangeEl = document.querySelector("[data-rate]"), rateOut = document.querySelector("[data-rate-out]"), playEl = document.querySelector("[data-play]");
-const erupt = () => { erupted++; for (let k = 0; k < 4; k++) { const f = puffs.find((q) => q.life <= 0); if (!f) break; f.life = 1 + k * 0.15; f.x = CRATER[0] + (rnd() - 0.5) * 1.5; f.y = CRATER[1] - 1; f.r = 0.8; f.vx = (rnd() - 0.3) * 3; } };
-const focusEl = $("focus"), tracerG = $("tracer"), blobEl = $("blob"), waterG = $("water");
-const waterDots = pool(waterG, 14, 1.2);
 const drops = waterDots.map(() => ({ life: 0, x: 0, z: 0 }));
-const storyTitle = document.querySelector("[data-stage-title]"), storyText = document.querySelector("[data-stage-text]");
-const stepBtns = [...document.querySelectorAll("[data-step]")];
-let MELT_M = 0; for (let m = SURF_LEN; m < TOTAL; m += 0.25) { if (alongLine(m).p[1] <= MELT_Z) { MELT_M = m; break; } }
-let phase = "plate", tm = 0, phaseT = 0, stageNow = -1, bigM = 0, tAge = 0;
+const blobs = magmaDots.map((_, i) => ({ m: (i / magmaDots.length) * DYKE_LEN }));
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+// the state of the whole system
+let rate = C.RATE_START, target = rate, shift = 0, quakeClock = 0, visible = false, frame = 0, last = 0, playing = true;
+let st = 0, stT = 0, L = 0, drawnL = -1, myr = 0, meltOn = 0, pathOn = 0, bigM = -1, feed = 0, nextEruption = 0;
+const grow = CONES.map(() => 0);
 const focus = { x: 0, y: 0, r: 10, on: 0 };
-const tracerXY = () => { if (tm < SURF_LEN) { const x = C.RIDGE_X + tm * (C.TRENCH_X - C.RIDGE_X) / SURF_LEN; return iso([x, C.Y1, surfaceZ(x)], P); } const { p } = alongLine(tm); return face(p[0], p[1]); };
-const stageOf = () => {
-  if (phase === "water") return 4;
-  if (phase === "magma") return 5;
-  if (phase === "erupt") return 6;
-  if (tm < 6) return 0;
-  if (tm < SURF_LEN - 10) return 1;
-  if (tm < SURF_LEN + 8) return 2;
-  if (tm < MELT_M - 3) return 3;
-  return 4;
-};
-const setStage = (i) => {
-  if (i === stageNow) return;
-  stageNow = i;
+
+const craterOf = (i) => { const c = CONES[i], g = grow[i]; return [c.ox + (c.cx - c.ox) * g, c.oy + (c.cy - c.oy) * g]; };
+const erupt = (i, n) => { const [x, y] = craterOf(i); let k = 0; for (const f of puffs) { if (k >= n) break; if (f.life > 0) continue; f.life = 1 + k * 0.12; f.x = x + (rnd() - 0.5) * 2; f.y = y - 1; f.r = 0.9 + rnd() * 0.6; f.vx = (rnd() - 0.4) * 4; k++; } };
+
+function plateTo(mEnd) {
+  const top = [], bot = [], crust = [];
+  for (let i = 0; i < LINE.length && M_[i] < mEnd; i++) { top.push([LINE[i], NRM[i], M_[i]]); }
+  const e = alongLine(mEnd); top.push([e.p, e.n, mEnd]);
+  const P1 = top.map(([p]) => face(p[0], p[1]));
+  const B = top.map(([p, n, m]) => face(p[0] + n[0] * thick(m), p[1] + n[1] * thick(m)));
+  const Cr = top.map(([p, n, m]) => { const t = Math.min(C.CRUST_U, thick(m) + 0.6); return face(p[0] + n[0] * t, p[1] + n[1] * t); });
+  const line = (pts) => "M" + pts.map(fmt).join("L");
+  elith.setAttribute("d", line(P1) + "L" + B.slice().reverse().map(fmt).join("L") + "Z");
+  ecrust.setAttribute("d", line(P1) + "L" + Cr.slice().reverse().map(fmt).join("L") + "Z");
+  etop.setAttribute("d", line(P1));
+  const sb = []; for (let i = top.length - 1; i >= 0 && top[i][2] > SURF_LEN - 2; i--) sb.push(B[i]);
+  ebase.setAttribute("d", sb.length > 1 ? line(sb) : "");
+}
+const bandTop = (x0, x1) => { const xs = [x0]; for (let x = Math.ceil(x0 * 2) / 2; x < x1; x += 0.5) if (x > x0) xs.push(x); xs.push(x1); return "M" + xs.map((x) => fmt(iso([x, C.Y0, surfaceZ(x)], P))).join("L") + "L" + xs.reverse().map((x) => fmt(iso([x, C.Y1, surfaceZ(x)], P))).join("L") + "Z"; };
+const bandSlab = (m0, m1) => { const ms = [m0]; for (let m = Math.ceil(m0 * 2) / 2; m < m1; m += 0.5) if (m > m0) ms.push(m); ms.push(m1); const top = ms.map((m) => alongLine(m)); return "M" + top.map(({ p }) => fmt(face(p[0], p[1]))).join("L") + "L" + top.reverse().map(({ p, n }) => fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U))).join("L") + "Z"; };
+
+function setStage(i) {
+  if (i === st && storyTitle.textContent === STAGES[i].title) return;
+  st = i; stT = 0;
   storyTitle.textContent = STAGES[i].title;
   storyText.textContent = STAGES[i].text;
   stepBtns.forEach((b, k) => { if (k === i) b.setAttribute("aria-current", "step"); else b.removeAttribute("aria-current"); if (k < i) b.setAttribute("data-done", ""); else b.removeAttribute("data-done"); });
-};
-const goTo = (i) => {
-  phaseT = 0;
-  if (i <= 3) { phase = "plate"; tm = [0, 7, SURF_LEN - 9, SURF_LEN + 9][i]; }
-  else if (i === 4) { phase = "plate"; tm = MELT_M - 2.5; }
-  else if (i === 5) { phase = "magma"; tm = MELT_M; bigM = 0; }
-  else { phase = "erupt"; tm = MELT_M; bigEruption(); }
-  tAge = tm * C.KM_PER_UNIT / (rate * 10);
-  setStage(stageOf());
-  draw();
-  run();
-};
-const bigEruption = () => { erupted++; let k = 0; for (const f of puffs) { if (k > 12) break; f.life = 1 + k * 0.12; f.x = CRATER[0] + (rnd() - 0.5) * 2; f.y = CRATER[1] - 1; f.r = 0.9 + rnd() * 0.6; f.vx = (rnd() - 0.4) * 4; k++; } };
-const bandTop = (x0, x1) => { const xs = [x0]; for (let x = Math.ceil(x0 * 2) / 2; x < x1; x += 0.5) if (x > x0) xs.push(x); xs.push(x1); return "M" + xs.map((x) => fmt(iso([x, C.Y0, surfaceZ(x)], P))).join("L") + "L" + xs.reverse().map((x) => fmt(iso([x, C.Y1, surfaceZ(x)], P))).join("L") + "Z"; };
-const bandSlab = (m0, m1) => { const ms = [m0]; for (let m = Math.ceil(m0 * 2) / 2; m < m1; m += 0.5) if (m > m0) ms.push(m); ms.push(m1); const top = ms.map((m) => alongLine(m)); return "M" + top.map(({ p }) => fmt(face(p[0], p[1]))).join("L") + "L" + top.reverse().map(({ p, n }) => fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U))).join("L") + "Z"; };
-const blobs = magmaDots.map((_, i) => ({ m: (i / magmaDots.length) * DYKE_LEN }));
-
-let rate = C.RATE_START, target = rate, shift = 0, quakeClock = 0, tour = 0, touring = false, visible = false, frame = 0, last = 0, idle = 0;
-let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+}
+function goTo(i) {
+  const pre = [0, 0, MELT_L, MELT_L + 5, MELT_L + 12, L_MAX * 0.92][i];
+  L = pre; meltOn = i >= 2 ? (i === 2 ? 0 : 1) : 0; pathOn = i >= 4 ? 1 : 0; bigM = i === 3 ? 0 : -1;
+  grow.fill(i >= 5 ? 1 : 0); feed = 0; nextEruption = 0;
+  myr = 6 * C.MYR_PER_SECOND * (i > 0 ? 1 : 0) + (L * C.KM_PER_UNIT) / (rate * 10);
+  drops.forEach((q) => (q.life = 0)); puffs.forEach((q) => (q.life = 0));
+  setStage(i); stT = 0;
+  draw(); run();
+}
 
 function draw() {
-  // seafloor stripes: material lines at fixed spacing, carried away from the ridge on both sides
+  if (Math.abs(L - drawnL) > 0.04) { plateTo(SURF_LEN + L); drawnL = L; }
+  const mEnd = SURF_LEN + L;
+  // seafloor stripes and polarity bands, fixed to the rock and carried with it
   const phase = ((shift % STRIPE) + STRIPE) % STRIPE;
-  let top = "", slab = "";
-  for (let m = phase; m < TOTAL; m += STRIPE) {
+  const k = (C.TRENCH_X - C.RIDGE_X) / SURF_LEN;
+  let top = "", slab = "", bands = "", cb = "";
+  for (let m = phase; m < mEnd; m += STRIPE) {
     if (m < SURF_LEN) {
-      const x = C.RIDGE_X + m * (C.TRENCH_X - C.RIDGE_X) / SURF_LEN;
-      const z = surfaceZ(x);
+      const x = C.RIDGE_X + m * k, z = surfaceZ(x);
       top += "M" + fmt(iso([x, C.Y0, z], P)) + "L" + fmt(iso([x, C.Y1, z], P));
-      const xw = C.RIDGE_X - m * (C.TRENCH_X - C.RIDGE_X) / SURF_LEN;
+      const xw = C.RIDGE_X - m * k;
       if (xw > C.X0) { const zw = surfaceZ(xw); top += "M" + fmt(iso([xw, C.Y0, zw], P)) + "L" + fmt(iso([xw, C.Y1, zw], P)); }
     } else {
       const { p, n } = alongLine(m);
       if (p[1] < C.ZB) break;
-      const q = [p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U];
-      slab += "M" + fmt(face(p[0], p[1])) + "L" + fmt(face(q[0], q[1]));
+      slab += "M" + fmt(face(p[0], p[1])) + "L" + fmt(face(p[0] + n[0] * C.CRUST_U, p[1] + n[1] * C.CRUST_U));
     }
   }
-  stripes.setAttribute("d", top);
-  marks.setAttribute("d", slab);
-  // alternating magnetic polarity bands, fixed to the rock and carried with it
   const base = Math.floor(shift / STRIPE);
-  let bands = "", cb = "";
   let j = 0;
-  for (let m0 = phase - STRIPE; m0 < TOTAL; m0 += STRIPE, j++) {
+  for (let m0 = phase - STRIPE; m0 < mEnd; m0 += STRIPE, j++) {
     if (((j - base) % 2 + 2) % 2) continue;
-    const a0 = Math.max(0, m0), a1 = Math.min(TOTAL, m0 + STRIPE);
+    const a0 = Math.max(0, m0), a1 = Math.min(mEnd, m0 + STRIPE);
     if (a1 <= a0) continue;
     const s0 = Math.min(a0, SURF_LEN), s1 = Math.min(a1, SURF_LEN);
-    const k = (C.TRENCH_X - C.RIDGE_X) / SURF_LEN;
-    if (s1 > s0) {
-      bands += bandTop(C.RIDGE_X + s0 * k, C.RIDGE_X + s1 * k);
-      const w0 = Math.max(C.X0, C.RIDGE_X - s1 * k), w1 = C.RIDGE_X - s0 * k;
-      if (w1 > w0) bands += bandTop(w0, w1);
-    }
-    const l0 = Math.max(a0, SURF_LEN), l1 = a1;
-    if (l1 > l0 && alongLine(l0).p[1] > C.ZB) cb += bandSlab(l0, l1);
+    if (s1 > s0) { bands += bandTop(C.RIDGE_X + s0 * k, C.RIDGE_X + s1 * k); const w0 = Math.max(C.X0, C.RIDGE_X - s1 * k), w1 = C.RIDGE_X - s0 * k; if (w1 > w0) bands += bandTop(w0, w1); }
+    const l0 = Math.max(a0, SURF_LEN);
+    if (a1 > l0 && alongLine(l0).p[1] > C.ZB) cb += bandSlab(l0, a1);
   }
-  bandsP.setAttribute("d", bands);
-  cbandsP.setAttribute("d", cb);
-  quakes.forEach((q, i) => { const d = ringDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", (1.5 + (1 - q.life) * 9).toFixed(2)); d.setAttribute("opacity", (q.life * 0.8).toFixed(2)); } else d.setAttribute("opacity", "0"); });
+  stripes.setAttribute("d", top); marks.setAttribute("d", slab); bandsP.setAttribute("d", bands); cbandsP.setAttribute("d", cb);
+  // accretionary wedge grows with the amount of plate consumed
+  const w = smooth(L / 30);
+  wedgeG.setAttribute("opacity", w.toFixed(2));
+  wedgeG.setAttribute("transform", "translate(" + wedgeG.dataset.ox + " " + wedgeG.dataset.oy + ") scale(" + Math.max(0.001, w).toFixed(3) + ") translate(" + -wedgeG.dataset.ox + " " + -wedgeG.dataset.oy + ")");
+  // volcanoes grow from nothing
+  coneEls.forEach((el, i) => { const g = grow[i]; const c = CONES[i]; el.setAttribute("opacity", g > 0.01 ? "1" : "0"); el.setAttribute("transform", "translate(" + c.ox + " " + c.oy + ") scale(" + Math.max(0.001, g).toFixed(3) + ") translate(" + -c.ox + " " + -c.oy + ")"); });
+  marginEl.setAttribute("opacity", (1 - smooth(L / 12)).toFixed(2));
+  melt.setAttribute("opacity", meltOn.toFixed(2));
+  magmaPath.setAttribute("opacity", pathOn.toFixed(2));
+  blobs.forEach((b, i) => { const p = face(...alongDyke(b.m)); const d = magmaDots[i]; d.setAttribute("cx", p[0].toFixed(1)); d.setAttribute("cy", p[1].toFixed(1)); const f = b.m / DYKE_LEN; d.setAttribute("opacity", (Math.min(1, f * 6, (1 - f) * 6) * 0.8 * feed).toFixed(2)); });
+  if (bigM >= 0) { const bp = face(...alongDyke(bigM)); blobEl.setAttribute("cx", bp[0].toFixed(1)); blobEl.setAttribute("cy", bp[1].toFixed(1)); blobEl.setAttribute("r", (4.2 - 1.4 * bigM / DYKE_LEN + 0.5 * Math.sin(performance.now() / 120)).toFixed(2)); } else blobEl.setAttribute("r", "0");
+  quakes.forEach((q, i) => { const d = quakeDots[i], r = ringDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 1.6).toFixed(2)); d.setAttribute("r", (1 + (1 - q.life) * 2.4).toFixed(2)); r.setAttribute("cx", q.x.toFixed(1)); r.setAttribute("cy", q.y.toFixed(1)); r.setAttribute("r", (1.5 + (1 - q.life) * 9).toFixed(2)); r.setAttribute("opacity", (q.life * 0.8).toFixed(2)); } else { d.setAttribute("opacity", "0"); r.setAttribute("opacity", "0"); } });
   puffs.forEach((q, i) => { const d = puffDots[i]; if (q.life > 0 && q.life <= 1) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("r", q.r.toFixed(2)); d.setAttribute("opacity", Math.min(0.85, q.life).toFixed(2)); if (q.life > 0.75) d.setAttribute("data-hot", ""); else d.removeAttribute("data-hot"); } else d.setAttribute("opacity", "0"); });
-  if (clockEl) { const t = elapsed.toFixed(1), km = Math.round(shift * C.KM_PER_UNIT); const ct = "גיל פיסת הקרום: " + tAge.toFixed(1) + " מיליון שנה · עומק: " + Math.max(0, Math.round(-(tm < SURF_LEN ? 0 : alongLine(tm).p[1]) * C.KM_PER_UNIT)) + " ק״מ · התפרצויות: " + erupted; if (clockEl.textContent !== ct) clockEl.textContent = ct; }
-  if (rateOut) { const ro = (Math.round(rate * 2) / 2).toLocaleString("he-IL") + " ס״מ/שנה"; if (rateOut.textContent !== ro) rateOut.textContent = ro; }
-  if (rangeEl && document.activeElement !== rangeEl) rangeEl.value = String(Math.round(rate * 2) / 2);
+  drops.forEach((q, i) => { const d = waterDots[i]; if (q.life > 0) { const s = face(q.x, q.z); d.setAttribute("cx", s[0].toFixed(1)); d.setAttribute("cy", s[1].toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 2).toFixed(2)); } else d.setAttribute("opacity", "0"); });
+  focusEl.setAttribute("cx", focus.x.toFixed(1)); focusEl.setAttribute("cy", focus.y.toFixed(1)); focusEl.setAttribute("r", Math.max(0, focus.r * focus.on).toFixed(1)); focusEl.setAttribute("opacity", (0.85 * focus.on).toFixed(2));
   const a = C.RATE_FROM + ((rate - C.RATE_MIN) / (C.RATE_MAX - C.RATE_MIN)) * C.RATE_SPAN;
   pointer.setAttribute("d", lineOnTop([C.DIAL[0], C.DIAL[1]], [C.DIAL[0] + Math.sin(a) * (C.KNOB_R - 0.5), C.DIAL[1] - Math.cos(a) * (C.KNOB_R - 0.5)], C.KNOB_TOP, P));
-  quakes.forEach((q, i) => { const d = quakeDots[i]; if (q.life > 0) { d.setAttribute("cx", q.x.toFixed(1)); d.setAttribute("cy", q.y.toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 1.6).toFixed(2)); d.setAttribute("r", (1 + (1 - q.life) * 2.4).toFixed(2)); } else d.setAttribute("opacity", "0"); });
-  const magmaOn = phase === "magma" ? 1 : 0;
-  blobs.forEach((b, i) => { const p = face(...alongDyke(b.m)); const d = magmaDots[i]; d.setAttribute("cx", p[0].toFixed(1)); d.setAttribute("cy", p[1].toFixed(1)); const f = b.m / DYKE_LEN; d.setAttribute("opacity", (Math.min(1, f * 6, (1 - f) * 6) * 0.7 * magmaOn).toFixed(2)); });
-  melt.setAttribute("opacity", (phase === "plate" && stageNow < 4 ? 0.18 : phase === "plate" ? 0.6 : 1).toFixed(2));
-  // the tracked piece of crust
-  const showTracer = phase === "plate" || phase === "water";
-  tracerG.setAttribute("opacity", showTracer ? "1" : "0");
-  if (showTracer) { const [tx, ty] = tracerXY(); tracerG.setAttribute("transform", "translate(" + tx.toFixed(1) + " " + ty.toFixed(1) + ")"); tracerG.firstElementChild.setAttribute("r", (4.6 + 1.6 * Math.sin(performance.now() / 260)).toFixed(2)); }
-  // focus ring follows the stage's subject
-  focusEl.setAttribute("cx", focus.x.toFixed(1)); focusEl.setAttribute("cy", focus.y.toFixed(1)); focusEl.setAttribute("r", (focus.r * focus.on).toFixed(1));
-  // water released from the slab
-  drops.forEach((q, i) => { const d = waterDots[i]; if (q.life > 0) { const s = face(q.x, q.z); d.setAttribute("cx", s[0].toFixed(1)); d.setAttribute("cy", s[1].toFixed(1)); d.setAttribute("opacity", Math.min(1, q.life * 2).toFixed(2)); } else d.setAttribute("opacity", "0"); });
-  // the big magma body rising
-  if (phase === "magma") { const bp = face(...alongDyke(bigM)); blobEl.setAttribute("cx", bp[0].toFixed(1)); blobEl.setAttribute("cy", bp[1].toFixed(1)); blobEl.setAttribute("r", (4.2 - 1.4 * bigM / DYKE_LEN + 0.5 * Math.sin(performance.now() / 120)).toFixed(2)); } else blobEl.setAttribute("r", "0");
+  const depth = Math.max(0, Math.round(-alongLine(Math.min(mEnd, TOTAL)).p[1] * C.KM_PER_UNIT));
+  const n = grow.filter((g) => g > 0.5).length;
+  const ct = "זמן: " + myr.toFixed(1) + " מיליון שנה · אורך הלוח השוקע: " + Math.round(L * C.KM_PER_UNIT) + " ק״מ · עומק הקצה: " + (L > 0 ? depth : 0) + " ק״מ · הרי געש: " + n;
+  if (clockEl.textContent !== ct) clockEl.textContent = ct;
   const r = Math.round(rate * 2) / 2;
-  const text = "קצב " + r.toLocaleString("he-IL") + " ס״מ לשנה · " + Math.round(r * 10) + " ק״מ במיליון שנה · לעומק 100 ק״מ ב-" + (C.SLAB_TO_MELT_KM / (r * 10)).toFixed(1) + " מיליון שנה";
+  const ro = r.toLocaleString("he-IL") + " ס״מ/שנה"; if (rateOut.textContent !== ro) rateOut.textContent = ro;
+  if (document.activeElement !== rangeEl) rangeEl.value = String(r);
+  const text = "קצב " + r.toLocaleString("he-IL") + " ס״מ לשנה · " + Math.round(r * 10) + " ק״מ במיליון שנה";
   if (readout.textContent !== text) readout.textContent = text;
-  stage.setAttribute("aria-valuenow", String(r));
-  stage.setAttribute("aria-valuetext", text);
+  stage.setAttribute("aria-valuenow", String(r)); stage.setAttribute("aria-valuetext", text);
 }
+
 function tick(now) {
   const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60;
   last = now;
   rate += (target - rate) * (1 - Math.exp(-dt / 0.35));
-  if (!playing) { draw(); frame = visible ? requestAnimationFrame(tick) : 0; return; }
-  elapsed += dt * C.MYR_PER_SECOND;
-  const speed = (rate * 10 * C.MYR_PER_SECOND) / C.KM_PER_UNIT; // units per second
-  shift += speed * dt;
-  // the journey of one piece of crust
-  phaseT += dt;
-  if (phase === "plate") { tm += speed * dt; tAge += dt * C.MYR_PER_SECOND; if (tm >= MELT_M) { tm = MELT_M; phase = "water"; phaseT = 0; } }
-  else if (phase === "water") { tm += speed * dt * 0.15; if (phaseT > 3.2) { phase = "magma"; phaseT = 0; bigM = 0; } }
-  else if (phase === "magma") { bigM += dt * 5.5; if (bigM >= DYKE_LEN) { phase = "erupt"; phaseT = 0; bigEruption(); } }
-  else if (phase === "erupt") { if (phaseT > 1.6 && phaseT - dt <= 1.6) bigEruption(); if (phaseT > 4.5) { phase = "plate"; tm = 0; tAge = 0; phaseT = 0; } }
-  setStage(stageOf());
-  // focus ring target
-  const ft = STAGE_FOCUS[stageNow] || (stageNow === 6 ? CRATER : tracerXY());
-  const fr = [9, 7, 14, 8, 12, 14, 9][stageNow];
-  const ease = 1 - Math.exp(-dt / 0.25);
-  focus.x += (ft[0] - focus.x) * ease; focus.y += (ft[1] - focus.y) * ease; focus.r += (fr - focus.r) * ease; focus.on += (1 - focus.on) * ease;
-  // earthquakes: a quiet background everywhere on the slab, strong around the tracked piece while it sinks
-  quakeClock += dt * rate * (stageNow === 3 ? 0.5 : 0.08);
-  while (quakeClock > 1) {
-    quakeClock -= 1;
-    const free = quakes.find((q) => q.life <= 0);
-    if (free) {
-      const m = stageNow === 3 ? tm - 5 + rnd() * 6 : SURF_LEN + 1 + Math.pow(rnd(), 1.8) * (TOTAL - SURF_LEN - 6);
-      const { p, n } = alongLine(m);
-      if (m > SURF_LEN && p[1] > C.ZB + 1) { const off = -1 + rnd() * 3.2; const s = face(p[0] + n[0] * off, p[1] + n[1] * off); free.x = s[0]; free.y = s[1]; free.life = 1; }
-    }
-  }
-  quakes.forEach((q) => { q.life -= dt / 0.9; });
-  // water rising from the slab into the mantle wedge
-  if (phase === "water" && rnd() < dt * 8) { const f = drops.find((q) => q.life <= 0); if (f) { const { p } = alongLine(tm - rnd() * 4); f.x = p[0] + 0.5; f.z = p[1] + 0.5; f.life = 1; } }
-  drops.forEach((q) => { if (q.life > 0) { q.life -= dt / 1.4; q.z += dt * 3.2; q.x -= dt * 0.8; } });
-  blobs.forEach((b) => { b.m += dt * 5.5; if (b.m > DYKE_LEN) b.m -= DYKE_LEN; });
-  puffs.forEach((q) => { if (q.life > 0) { q.life -= dt / 2.4; if (q.life <= 1) { q.y -= dt * 9; q.x += q.vx * dt; q.r += dt * 3.4; } } });
+  if (playing) step(dt);
   draw();
   frame = visible ? requestAnimationFrame(tick) : 0;
 }
-const run = () => { if (!frame && visible && !still.matches) { last = 0; frame = requestAnimationFrame(tick); } };
-const steer = (next) => { touring = false; target = clamp(next, C.RATE_MIN, C.RATE_MAX); clearTimeout(idle);  if (still.matches) { rate = target; draw(); } run(); };
+function step(dt) {
+  const speed = (rate * 10 * C.MYR_PER_SECOND) / C.KM_PER_UNIT; // units per second
+  stT += dt; myr += dt * C.MYR_PER_SECOND;
+  shift += speed * dt;
+  if (st >= 1) L = Math.min(L_MAX, L + speed * dt);
+  // stage progression, driven by what has happened
+  if (st === 0 && stT > 6) setStage(1);
+  else if (st === 1 && L >= MELT_L) setStage(2);
+  else if (st === 2) { meltOn = Math.min(1, meltOn + dt / 1.5); if (stT > 3.5) { setStage(3); bigM = 0; } }
+  else if (st === 3) { pathOn = Math.min(1, pathOn + dt / 0.8); if (bigM >= 0) { bigM += dt * 5; if (bigM >= DYKE_LEN) { bigM = -1; setStage(4); } } }
+  else if (st === 4) {
+    feed = Math.min(1, feed + dt);
+    const g = stT / 1.8; // one volcano every 1.8 s
+    GROW_ORDER.forEach((c, k) => { const was = grow[c]; grow[c] = smooth(g - k); if (was === 0 && grow[c] > 0) erupt(c, 6); });
+    if (g > GROW_ORDER.length + 0.5) setStage(5);
+  } else if (st === 5) {
+    feed = 1;
+    nextEruption -= dt;
+    if (nextEruption <= 0) { erupt(GROW_ORDER[Math.floor(rnd() * GROW_ORDER.length)], 5); nextEruption = 1.2 + rnd() * 1.6; }
+    if (stT > 16) goTo(0);
+  }
+  // focus ring
+  const want = STAGE_FOCUS[st] || (st === 4 ? craterOf(GROW_ORDER[Math.min(GROW_ORDER.length - 1, Math.floor(stT / 1.8))]) : null);
+  const ease = 1 - Math.exp(-dt / 0.3);
+  if (want) { focus.x += (want[0] - focus.x) * ease; focus.y += (want[1] - focus.y) * ease; focus.r += ([12, 14, 12, 14, 9, 0][st] - focus.r) * ease; focus.on += (1 - focus.on) * ease; }
+  else focus.on += (0 - focus.on) * ease;
+  // earthquakes along the part of the slab that exists
+  if (L > 2) {
+    quakeClock += dt * rate * (st === 1 ? 0.45 : 0.25);
+    while (quakeClock > 1) {
+      quakeClock -= 1;
+      const free = quakes.find((q) => q.life <= 0);
+      if (!free) continue;
+      const m = SURF_LEN + 1 + Math.pow(rnd(), 1.6) * Math.max(0.5, L - 2);
+      const { p, n } = alongLine(m);
+      if (p[1] > C.ZB + 1) { const off = -1 + rnd() * 3.2; const s = face(p[0] + n[0] * off, p[1] + n[1] * off); free.x = s[0]; free.y = s[1]; free.life = 1; }
+    }
+  }
+  quakes.forEach((q) => { q.life -= dt / 0.9; });
+  // water released from the slab tip region into the mantle wedge
+  if (st >= 2 && rnd() < dt * (st === 2 ? 9 : 3)) { const f = drops.find((q) => q.life <= 0); if (f) { const { p } = alongLine(SURF_LEN + MELT_L - rnd() * 6); f.x = p[0] + 0.5; f.z = p[1] + 0.5; f.life = 1; } }
+  drops.forEach((q) => { if (q.life > 0) { q.life -= dt / 1.4; q.z += dt * 3.2; q.x -= dt * 0.8; } });
+  blobs.forEach((b) => { b.m += dt * 5; if (b.m > DYKE_LEN) b.m -= DYKE_LEN; });
+  puffs.forEach((q) => { if (q.life > 0) { q.life -= dt / 2.4; if (q.life <= 1) { q.y -= dt * 9; q.x += q.vx * dt; q.r += dt * 3.4; } } });
+}
+const run = () => { if (!frame && visible) { last = 0; frame = requestAnimationFrame(tick); } };
+const steer = (next) => { target = clamp(next, C.RATE_MIN, C.RATE_MAX); if (still.matches) rate = target; run(); };
 new IntersectionObserver((entries) => { visible = entries[entries.length - 1].isIntersecting; if (visible) run(); }, { rootMargin: "120px 0px" }).observe(stage);
-stepBtns.forEach((b, i) => b.addEventListener("click", () => goTo(i)));
-document.querySelector("[data-prev]")?.addEventListener("click", () => goTo(Math.max(0, stageNow - 1)));
-document.querySelector("[data-next]")?.addEventListener("click", () => goTo((stageNow + 1) % STAGES.length));
 stage.addEventListener("keydown", (event) => {
-  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-  if (event.key === "Home") steer(C.RATE_MIN); else if (event.key === "End") steer(C.RATE_MAX); else if (step) steer(Math.round(target) + step); else return;
+  const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
+  if (event.key === "Home") steer(C.RATE_MIN); else if (event.key === "End") steer(C.RATE_MAX); else if (k) steer(Math.round(target) + k); else return;
   event.preventDefault();
 });
-rangeEl?.addEventListener("input", () => steer(Number(rangeEl.value)));
-playEl?.addEventListener("click", () => { playing = !playing; playEl.textContent = playing ? "השהיה" : "הפעלה"; playEl.setAttribute("aria-pressed", String(!playing)); run(); });
-// a still, meaningful first frame: a few stripes, quakes and magma already in place
-shift = 2.5; elapsed = 0; setStage(0); { const t0 = tracerXY(); focus.x = t0[0]; focus.y = t0[1]; }
-last = 0; draw();
+rangeEl.addEventListener("input", () => steer(Number(rangeEl.value)));
+playEl.addEventListener("click", () => { playing = !playing; playEl.textContent = playing ? "השהיה" : "הפעלה"; playEl.setAttribute("aria-pressed", String(!playing)); run(); });
+stepBtns.forEach((b, i) => b.addEventListener("click", () => goTo(i)));
+document.querySelector("[data-prev]").addEventListener("click", () => goTo(Math.max(0, st - 1)));
+document.querySelector("[data-next]").addEventListener("click", () => goTo((st + 1) % STAGES.length));
+if (still.matches) { playing = false; playEl.textContent = "הפעלה"; goTo(5); } else goTo(0);
 `;
 
 const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
