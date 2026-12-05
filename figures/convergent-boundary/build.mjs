@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as k from "../../.claude/skills/anatomy/kit/iso-kit.mjs";
@@ -43,6 +43,33 @@ const D = (points, style) => k.dotsSvg(points, style);
 const face = (x, z) => at([x, Y1, z]);                 // a point on the front face
 const facePath = (pts, closed = true) => k.pathOf(pts.map(([x, z]) => face(x, z)), closed);
 const region = (cls, pts, extra = "") => `<path class="pb ${cls}" d="${facePath(pts)}"${extra}/>`;
+
+// ---------- realistic textures (seamless tiles, mapped onto the front face and the top plane) ----------
+const TEX = JSON.parse(readFileSync(join(HERE, "textures/textures.json"), "utf8"));
+function planeMatrix(o, ex, ey, size) {
+  const a = [(ex[0] - o[0]) / size, (ex[1] - o[1]) / size], b = [(ey[0] - o[0]) / size, (ey[1] - o[1]) / size];
+  return `matrix(${[a[0], a[1], b[0], b[1], o[0], o[1]].map((v) => +v.toFixed(4)).join(" ")})`;
+}
+function textureDefs() {
+  const T = 36; // world units per tile
+  const FRONT = planeMatrix(face(0, 0), face(T, 0), face(0, T), 256);
+  const TOP = planeMatrix(at([0, 0, 0]), at([T, 0, 0]), at([0, T, 0]), 256);
+  // id, image, plane, tint variable
+  const list = [
+    ["tf-ast", "peridotite", FRONT, "ast"], ["tf-clith", "peridotite", FRONT, "clith"], ["tf-olith", "gabbro", FRONT, "olith"],
+    ["tf-ocrust", "basalt", FRONT, "ocrust"], ["tf-ccrust", "granite", FRONT, "ccrust"], ["tf-acc", "sediment", FRONT, "acc"],
+    ["tf-sea", "ocean", FRONT, "sea"], ["tf-magma", "magma", FRONT, "magma"],
+    ["tt-floor", "basalt", TOP, "floor"], ["tt-acc", "sediment", TOP, "acc"], ["tt-land", "land", TOP, "land"],
+    ["tt-sea", "ocean", TOP, "sea"], ["tt-cone", "volcano", TOP, "cone"],
+  ];
+  const imgs = [...new Set(list.map((l) => l[1]))].map((n) => `<image id="tx-${n}" href="${TEX[n]}" width="257" height="257" preserveAspectRatio="none"/>`);
+  // several tiles per pattern cell, each 1 px wider than its step, so cell seams are rare and tile seams overlap
+  const N = 4, GRID = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) GRID.push([i, j]);
+  const pats = list.map(([id, n, m, tint]) => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${N * 256}" height="${N * 256}" patternTransform="${m}">${GRID.map(([i, j]) => `<use href="#tx-${n}" x="${i * 256}" y="${j * 256}"/>`).join("")}<rect width="${N * 256}" height="${N * 256}" style="fill:var(--tx-${tint})"/></pattern>`);
+  return `<defs>${imgs.join("")}${pats.join("")}</defs>`;
+}
+const topKind = (xa, xb) => { const xm = (xa + xb) / 2; return xm >= M.COAST_X ? "land" : xm >= M.TRENCH_X + 1 ? "acc" : "floor"; };
 
 // ---------- plinth ----------
 function plinth() {
@@ -112,6 +139,8 @@ function topSurface() {
     const quad = [at([xa, Y0, za]), at([xb, Y0, zb]), at([xb, Y1, zb]), at([xa, Y1, za])];
     const cls = Math.abs(slope) < 0.05 ? "iso-top" : slope > 0 ? "iso-shade\" data-shade=\"3" : "iso-top pb-lee";
     out.push(`<path class="${cls}" d="${k.pathOf(quad, true)}"/>`);
+    const sh = Math.abs(slope) < 0.05 ? "" : slope > 0 ? ' data-sh="up"' : ' data-sh="lee"';
+    out.push(`<path class="pb-tx pb-tt-${topKind(xa, xb)}"${sh} d="${k.pathOf(quad, true)}"/>`);
   }
   out.push(`</g>`);
   // back edge of the top surface and the edges of the right face
@@ -250,7 +279,7 @@ function scaleZ() { const a = face(0, 0), b = face(0, 1); return Math.hypot(b[0]
 function sea() {
   // translucent water surface over the ocean, from the back edge to the front face
   const quad = [at([X0, Y0, M.SEA]), at([M.COAST_X, Y0, M.SEA]), at([M.COAST_X, Y1, M.SEA]), at([X0, Y1, M.SEA])];
-  return `<path class="pb-water" d="${k.pathOf(quad, true)}"/>` + L(k.segment([X0, Y0, M.SEA], [M.COAST_X, Y0, M.SEA], P) + k.segment([M.COAST_X, Y0, M.SEA], [M.COAST_X, Y1, M.SEA], P) + k.segment([X0, Y0, M.SEA], [X0, Y0, M.surfaceZ(X0)], P) + k.segment([X0, Y0, M.SEA], [X0, Y1, M.SEA], P), { tone: "blue" });
+  return `<path class="pb-water" d="${k.pathOf(quad, true)}"/><path class="pb-tx pb-tt-sea" d="${k.pathOf(quad, true)}"/>` + L(k.segment([X0, Y0, M.SEA], [M.COAST_X, Y0, M.SEA], P) + k.segment([M.COAST_X, Y0, M.SEA], [M.COAST_X, Y1, M.SEA], P) + k.segment([X0, Y0, M.SEA], [X0, Y0, M.surfaceZ(X0)], P) + k.segment([X0, Y0, M.SEA], [X0, Y1, M.SEA], P), { tone: "blue" });
 }
 
 function volcanoes() {
@@ -263,7 +292,8 @@ function volcanoes() {
     const b = at([M.ARC_X, v.y, base]);
     out.push(`<g data-cone="${VOLCANOES.indexOf(v)}" data-ox="${b[0].toFixed(1)}" data-oy="${b[1].toFixed(1)}">`);
     out.push(`<path class="iso-halo" style="filter:blur(3px);opacity:.5" d="${k.cylinder(M.ARC_X, v.y, v.r, base, 0.1, P, 40).fill}"/>`);
-    out.push(S(G.solidOf(profile, F, P), { tone: "hi" }));
+    const solid = S(G.solidOf(profile, F, P), { tone: "hi" });
+    out.push(solid, `<g class="pb-tx pb-tx-cone">${solid}</g>`);
     out.push(L(k.ring(M.ARC_X, v.y, v.r * 0.1, base + v.h, P, 20), { tone: "red" }), `</g>`);
   }
   return out.join("");
@@ -277,7 +307,7 @@ const svg = k.figureSvg({
   height: HEIGHT,
   label:
     "מודל גוש של גבול לוחות מתכנס על מעמד. בחזית הגוש חתך בקנה מידה אמיתי: לוח אוקייני נוצר ברכס המרכז-אוקייני, נע אל התעלה ושוקע מתחת ללוח היבשתי. בעומק כ-100 קילומטר המים שמשתחררים מהלוח השוקע ממיסים את טריז המעטפת, והמאגמה עולה לקשת של הרי געש. נקודות מהבהבות מסמנות רעידות אדמה לאורך הלוח השוקע. כפתור על המעמד קובע את קצב ההתכנסות.",
-  body: [plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/>`],
+  body: [textureDefs(), plinth(), dial(), `<path data-part="pointer" class="iso-line" data-tone="lit" d="${pointerAt(M.RATE_START)}" data-free="end" style="stroke-width:1"/>`, rightFace(), topSurface(), stripesLayer, sea(), frontFace(), volcanoes(), `<g data-part="plume" class="pb-plume"></g><g data-part="water" class="pb-water"></g><circle data-part="blob" class="pb-blob" r="0" cx="0" cy="0"/><circle data-part="focus" class="pb-focus" r="0" cx="0" cy="0"/>`],
 });
 
 const TX = M.TRENCH_X;
@@ -301,6 +331,19 @@ const CONES = VOLCANOES.map((v) => {
   return { ox: +o[0].toFixed(1), oy: +o[1].toFixed(1), cx: +c[0].toFixed(1), cy: +c[1].toFixed(1) };
 });
 const PAGE_EXTRA_CSS = `
+.pb-tx{display:none;stroke:none}
+.iso[data-tex] .pb-tx{display:inline}
+.iso[data-tex] .pb-ast{fill:url(#tf-ast)}.iso[data-tex] .pb-clith{fill:url(#tf-clith)}.iso[data-tex] .pb-olith{fill:url(#tf-olith)}
+.iso[data-tex] .pb-ocrust{fill:url(#tf-ocrust)}.iso[data-tex] .pb-ccrust{fill:url(#tf-ccrust)}.iso[data-tex] .pb-acc{fill:url(#tf-acc)}
+.iso[data-tex] .pb-sea{fill:url(#tf-sea);fill-opacity:.42}
+.iso[data-tex] .pb-melt,.iso[data-tex] .pb-chamber{fill:url(#tf-magma);fill-opacity:.85}
+.pb-tt-floor{fill:url(#tt-floor)}.pb-tt-acc{fill:url(#tt-acc)}.pb-tt-land{fill:url(#tt-land)}
+.pb-tt-sea{fill:url(#tt-sea);fill-opacity:.5}
+.pb-tx[data-sh="up"]{opacity:.78}.pb-tx[data-sh="lee"]{opacity:.9}
+.pb-tx-cone path{fill:url(#tt-cone)!important;stroke:none!important}.pb-tx-cone{opacity:.62}
+.iso{--tx-ast:rgba(0,0,0,.58);--tx-clith:rgba(0,0,0,.38);--tx-olith:rgba(0,0,0,.34);--tx-ocrust:rgba(0,0,0,.12);--tx-ccrust:rgba(0,0,0,.18);--tx-acc:rgba(0,0,0,.18);--tx-sea:rgba(0,0,0,0);--tx-magma:rgba(0,0,0,0);--tx-floor:rgba(0,0,0,.25);--tx-land:rgba(0,0,0,.12);--tx-cone:rgba(0,0,0,.1)}
+.iso[data-theme="light"]{--tx-ast:rgba(255,255,255,.35);--tx-clith:rgba(255,255,255,.18);--tx-olith:rgba(255,255,255,.12);--tx-ocrust:rgba(255,255,255,0);--tx-ccrust:rgba(255,255,255,0);--tx-acc:rgba(255,255,255,0);--tx-floor:rgba(255,255,255,0);--tx-land:rgba(255,255,255,0);--tx-cone:rgba(255,255,255,0)}
+.pb-controls button[data-tex-toggle][aria-pressed="true"]{background:var(--anatomy-strong);color:var(--anatomy-card);border-color:var(--anatomy-strong)}
 .pb{stroke:none}
 .iso{--pb-ast:#0e0e0e;--pb-olith:#2b2b2b;--pb-ocrust:#5c5c5c;--pb-clith:#1d1d1d;--pb-ccrust:#343434;--pb-acc:#3d372c;--pb-sea:rgba(107,155,255,.10);--pb-water:rgba(107,155,255,.07);--pb-melt:rgba(255,107,107,.30);--pb-chamber:rgba(255,107,107,.45)}
 .iso[data-theme="light"]{--pb-ast:#f5f4f0;--pb-olith:#d8d8d3;--pb-ocrust:#a8a8a2;--pb-clith:#e8e7e2;--pb-ccrust:#d0cec8;--pb-acc:#d9cfb9;--pb-sea:rgba(40,100,230,.10);--pb-water:rgba(40,100,230,.06);--pb-melt:rgba(220,40,40,.22);--pb-chamber:rgba(220,40,40,.35)}
@@ -346,6 +389,7 @@ const PAGE_EXTRA_CSS = `
 const live = `
 const P = ${JSON.stringify(P)};
 const C = ${JSON.stringify({
+  COAST_X: M.COAST_X,
   X0, X1, Y0, Y1, RIDGE_X: M.RIDGE_X, TRENCH_X: M.TRENCH_X, RATE_MIN: M.RATE_MIN, RATE_MAX: M.RATE_MAX, RATE_START: M.RATE_START,
   KM_PER_UNIT: M.KM_PER_UNIT, MYR_PER_SECOND: M.MYR_PER_SECOND, DIAL, KNOB_R, KNOB_TOP, RATE_FROM, RATE_SPAN,
   CRUST_U: M.CRUST_KM / M.KM_PER_UNIT, LITH_U: M.OCEAN_LITH_KM / M.KM_PER_UNIT, ZB, MELT_Z: M.MELT[1], ARC_X: M.ARC_X, TX,
@@ -454,7 +498,10 @@ function relief(nT, nA) {
     const xa = KX[i-1], xb = KX[i], za = Z[i-1], zb = Z[i], slope = (zb - za) / (xb - xa);
     const q = [iso([xa, C.Y0, za], P), iso([xb, C.Y0, zb], P), iso([xb, C.Y1, zb], P), iso([xa, C.Y1, za], P)];
     const cls = Math.abs(slope) < 0.05 ? 'class="iso-top"' : slope > 0 ? 'class="iso-shade" data-shade="3"' : 'class="iso-top pb-lee"';
-    html += '<path ' + cls + ' d="M' + q.map(fmt).join("L") + 'Z"/>';
+    const d = 'M' + q.map(fmt).join("L") + 'Z', xm = (xa + xb) / 2;
+    const kind = xm >= C.COAST_X ? "land" : xm >= C.TX + 1 ? "acc" : "floor";
+    const sh = Math.abs(slope) < 0.05 ? "" : slope > 0 ? ' data-sh="up"' : ' data-sh="lee"';
+    html += '<path ' + cls + ' d="' + d + '"/><path class="pb-tx pb-tt-' + kind + '"' + sh + ' d="' + d + '"/>';
   }
   topEl.innerHTML = html;
   breaksEl.setAttribute("d", KX.slice(1, -1).map((x, i) => "M" + fmt(iso([x, C.Y0, Z[i + 1]], P)) + "L" + fmt(iso([x, C.Y1, Z[i + 1]], P))).join(""));
@@ -612,6 +659,9 @@ playEl.addEventListener("click", () => { playing = !playing; playEl.textContent 
 stepBtns.forEach((b, i) => b.addEventListener("click", () => goTo(i)));
 document.querySelector("[data-prev]").addEventListener("click", () => goTo(Math.max(0, st - 1)));
 document.querySelector("[data-next]").addEventListener("click", () => goTo((st + 1) % STAGES.length));
+const isoEl = svg.closest(".iso") || document.querySelector(".iso"), texBtn = document.querySelector("[data-tex-toggle]");
+isoEl.setAttribute("data-tex", "");
+texBtn.addEventListener("click", () => { const on = !isoEl.hasAttribute("data-tex"); isoEl.toggleAttribute("data-tex", on); texBtn.setAttribute("aria-pressed", String(on)); });
 if (still.matches) { playing = false; playEl.textContent = "הפעלה"; goTo(5); } else goTo(0);
 `;
 
@@ -629,7 +679,7 @@ const body = `<style>${PAGE_EXTRA_CSS}</style>` + k.plateHtml({
   ],
   caption:
     `לוח אוקייני כבד וקר שוקע בתעלה מתחת ללוח יבשתי קל ממנו (הפחתה). בעומק של כ-${M.MELT_DEPTH_KM} ק״מ משתחררים מים מהלוח השוקע ומורידים את טמפרטורת ההתכה של המעטפת שמעליו. המאגמה שנוצרת עולה ומזינה שרשרת הרי געש כ-${M.ARC_GAP_KM} ק״מ מהתעלה. בשולי התעלה נגרדים משקעים ונערמים לפריזמת סחיפה, ולאורך הלוח השוקע מתרחשות רעידות אדמה, עד עומק של כ-700 ק״מ. לוחות מתכנסים בקצב של 2 עד 10 ס״מ בשנה. החתך בקנה מידה אמיתי (משנת 1 = 4 ק״מ), התבליט מעל פני השטח מוגזם פי ${M.RELIEF}, ושנייה אחת באנימציה היא 400,000 שנה.`,
-  body: `<div class="pb-story" aria-live="polite"><div class="pb-steps" role="group" aria-label="שלבי התהליך">${STAGES.map((_, i) => `<button type="button" data-step="${i}" aria-label="${STAGES[i].title}">${i + 1}</button>`).join("")}</div><h3 data-stage-title>${STAGES[0].title}</h3><p data-stage-text>${STAGES[0].text}</p></div><div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div><div class="pb-controls"><button type="button" data-prev aria-label="השלב הקודם">→ הקודם</button><button type="button" data-play aria-pressed="false">השהיה</button><button type="button" data-next aria-label="השלב הבא">הבא ←</button><label>קצב התכנסות <input type="range" data-rate min="${M.RATE_MIN}" max="${M.RATE_MAX}" step="0.5" value="${M.RATE_START}" aria-label="קצב התכנסות בסנטימטרים לשנה"><output data-rate-out>${M.RATE_START} ס״מ/שנה</output></label><span class="pb-clock" data-clock aria-live="off"></span></div>`,
+  body: `<div class="pb-story" aria-live="polite"><div class="pb-steps" role="group" aria-label="שלבי התהליך">${STAGES.map((_, i) => `<button type="button" data-step="${i}" aria-label="${STAGES[i].title}">${i + 1}</button>`).join("")}</div><h3 data-stage-title>${STAGES[0].title}</h3><p data-stage-text>${STAGES[0].text}</p></div><div class="iso-stage" tabindex="0" role="slider" aria-label="קצב התכנסות הלוחות: חיצים משנים את הקצב" aria-valuemin="${M.RATE_MIN}" aria-valuemax="${M.RATE_MAX}" aria-valuenow="${M.RATE_START}">${svg}</div><div class="pb-controls"><button type="button" data-prev aria-label="השלב הקודם">→ הקודם</button><button type="button" data-play aria-pressed="false">השהיה</button><button type="button" data-next aria-label="השלב הבא">הבא ←</button><button type="button" data-tex-toggle aria-pressed="true">מרקם ריאליסטי</button><label>קצב התכנסות <input type="range" data-rate min="${M.RATE_MIN}" max="${M.RATE_MAX}" step="0.5" value="${M.RATE_START}" aria-label="קצב התכנסות בסנטימטרים לשנה"><output data-rate-out>${M.RATE_START} ס״מ/שנה</output></label><span class="pb-clock" data-clock aria-live="off"></span></div>`,
 });
 
 const out = theme === "light" ? "index-light.html" : "index.html";
