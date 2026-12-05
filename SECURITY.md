@@ -7,6 +7,9 @@ Please do **not** open a public issue for security problems.
 Report vulnerabilities privately through GitHub:
 **Security → Report a vulnerability** (Private vulnerability reporting).
 
+If private reporting is not available, open an issue titled **"Security contact request"**
+with **no details** about the problem, and we will reply with a private channel.
+
 We aim to acknowledge reports within 7 days.
 
 ## Supported versions

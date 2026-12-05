@@ -1,0 +1,35 @@
+name: Workflow guard
+
+# Every workflow must declare its own token permissions,
+# so no job runs with broader access than it needs.
+on:
+  push:
+    paths: [".github/workflows/**"]
+  pull_request:
+    paths: [".github/workflows/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  check-permissions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require top-level permissions block
+        run: |
+          fail=0
+          for f in .github/workflows/*.yml .github/workflows/*.yaml; do
+            [ -e "$f" ] || continue
+            if ! grep -qE '^permissions:' "$f"; then
+              echo "::error file=$f::Missing top-level 'permissions:' block"
+              fail=1
+            fi
+            if grep -qE '^\s*permissions:\s*write-all' "$f"; then
+              echo "::error file=$f::'write-all' permissions are not allowed"
+              fail=1
+            fi
+          done
+          exit $fail
